@@ -5,6 +5,7 @@ import com.povrax.aicompanion.navigation.terrain.TerrainContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -15,6 +16,7 @@ public final class CombatMovementPlanner {
     public static final double SCAN_RADIUS = 16.0;
     public static final float LOW_HEALTH = 7.0F;
     public static final double KITE_DISTANCE = 2.4, SPRINT_JUMP_MIN_DISTANCE = 3.0, SPRINT_JUMP_MAX_DISTANCE = 5.5;
+    public static final double CRITICAL_APPROACH_MIN_DISTANCE = 2.7;
     public static final double REACTIVE_RANGE = 5.0, REACTIVE_MARGIN = 0.2, REAR_PROBE_DISTANCE = 1.2, REPATH_DISTANCE = 7.0;
     public static final double COVER_PEEK_DISTANCE = 1.5, ESCAPE_PROBE_DISTANCE = 2.5;
 
@@ -43,6 +45,18 @@ public final class CombatMovementPlanner {
 
     public static boolean shouldSprintJump(double distance, boolean grounded) {
         return grounded && Double.isFinite(distance) && distance >= SPRINT_JUMP_MIN_DISTANCE && distance <= SPRINT_JUMP_MAX_DISTANCE;
+    }
+
+    public static boolean shouldCriticalApproach(double distance, boolean grounded) {
+        return grounded && Double.isFinite(distance) && distance > CRITICAL_APPROACH_MIN_DISTANCE;
+    }
+
+    /** Preserve tactics decisions while making PvP approach, strafe and backpedal inputs full amplitude. */
+    public static void normalizePvpInputs(CompanionPlayer self, LivingEntity target, double distance, double desired) {
+        if (self == null || !(target instanceof Player)) return;
+        if (self.xxa != 0.0F) self.xxa = Math.copySign(1.0F, self.xxa);
+        if (self.zza > 0.0F && shouldCriticalApproach(distance, self.onGround())) { self.setJumping(true); self.setSprinting(true); }
+        if (distance < desired && self.zza == 0.0F) self.zza = -0.85F;
     }
 
     public static boolean jumpingAirborne(boolean onGround, double verticalVelocity) {

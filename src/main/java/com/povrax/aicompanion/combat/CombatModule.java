@@ -4,6 +4,7 @@ import com.povrax.aicompanion.core.CompanionModule;
 import com.povrax.aicompanion.core.CompanionPlayer;
 import com.povrax.aicompanion.core.CompanionStance;
 import com.povrax.aicompanion.navigation.FollowModule;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Monster;
@@ -20,14 +21,13 @@ public final class CombatModule implements CompanionModule {
     private final FollowModule navigation = new FollowModule();
     private int wTapTicks;
     @Override
-    public int priority() {
-        return 8;
-    }
+    public int priority() { return 8; }
     @Override
     public void tick(CompanionBlackboard board, CompanionPlayer self) {
         if (!board.alive) return;
         LivingEntity target = selectTarget(board, self);
         if (target == null || !validTarget(board, self, target)) {
+            if (self.hurtTime > 0 && self.getLastHurtByMob() != null) lookAt(self, self.getLastHurtByMob());
             if (board.busyWithCombat || board.combatTarget != null) {
                 CompanionStance.endCombat(board, self);
                 FollowModule.clearInputs(self);
@@ -38,18 +38,18 @@ public final class CombatModule implements CompanionModule {
         CompanionStance.combat(board, self, target);
         board.combatTarget = target;
         board.busyWithCombat = true;
-        aim(self, target);
         LivingEntity attacker = nearestAttacker(self, target);
+        lookAt(self, self.hurtTime > 0 && attacker != null ? attacker : target);
         double distance = CombatDefenseAndWeapon.attackDistance(self, target);
         double desired = planner.reactiveSpacing(CombatDefenseAndWeapon.inspect(self).reach());
         float ownStrength = self.getAttackStrengthScale(0.5F);
         boolean criticalFall = !self.onGround() && self.getDeltaMovement().y < 0.0 && self.fallDistance > 0.0;
         boolean attackNow = !CombatDefenseAndWeapon.isConsumingFood(self) && CombatDefenseAndWeapon.canAttack(self, target);
-        if (!attackNow && attacker != null && CombatShieldPolicy.inProximity(CombatDefenseAndWeapon.attackDistance(self, attacker))) aim(self, attacker);
+        if (!attackNow && attacker != null && CombatShieldPolicy.inProximity(CombatDefenseAndWeapon.attackDistance(self, attacker))) lookAt(self, attacker);
         defense.tick(self, attacker == null ? target : attacker, attackNow);
-        if (wTap(self)) { log(self, target, board, "W_TAP", "two-tick-post-hit-sprint-reset"); return; }
+        if (wTap(self, target)) { log(self, target, board, "W_TAP", "two-tick-post-hit-sprint-reset"); return; }
         if (attackNow) {
-            self.attack(target); wTapTicks = 2; self.setSprinting(false);
+            self.attack(target); self.swing(InteractionHand.MAIN_HAND, true); wTapTicks = 2; self.setSprinting(false);
             log(self, target, board, criticalFall ? "AIR_CRITICAL_STRIKE" : "MAX_REACH_STRIKE",
                     criticalFall ? "downward-airborne-fall" : "0.90-cooldown-facing-LOS-reach");
             return;
@@ -82,6 +82,7 @@ public final class CombatModule implements CompanionModule {
             return;
         }
         if (tactics.tick(self, target)) {
+            CombatMovementPlanner.normalizePvpInputs(self, target, distance, desired);
             log(self, target, board, "TACTICS_DELEGATE", "pvp-or-mob-specific-movement");
             return;
         }
@@ -104,7 +105,7 @@ public final class CombatModule implements CompanionModule {
             }
             FollowModule.face(self, target.position().subtract(self.position()));
             FollowModule.walk(self, false, false);
-            self.zza = -0.65F; self.setSprinting(false);
+            self.zza = target instanceof Player ? -0.85F : -0.65F; self.setSprinting(false);
             log(self, target, board, "KITE_BACKPEDAL", "low-HP-close-range-backpedal");
             return;
         }
@@ -216,7 +217,8 @@ public final class CombatModule implements CompanionModule {
     private static void approach(CompanionPlayer self, LivingEntity target) {
         FollowModule.face(self, target.position().subtract(self.position()));
         double distance = CombatDefenseAndWeapon.attackDistance(self, target);
-        FollowModule.walk(self, CombatMovementPlanner.shouldSprintJump(distance, self.onGround()), true);
+        boolean critical = target instanceof Player && CombatMovementPlanner.shouldCriticalApproach(distance, self.onGround());
+        FollowModule.walk(self, target instanceof Player ? critical : CombatMovementPlanner.shouldSprintJump(distance, self.onGround()), target instanceof Player ? critical : true);
     }
     private void kite(CompanionBlackboard board, CompanionPlayer self, LivingEntity target) {
         Vec3 rearEscape = planner.chooseRearEscape(self, target);
@@ -227,16 +229,16 @@ public final class CombatModule implements CompanionModule {
         }
         FollowModule.face(self, target.position().subtract(self.position()));
         FollowModule.clearInputs(self);
-        self.zza = -0.65F; self.setSprinting(false);
+        self.zza = target instanceof Player ? -0.85F : -0.65F; self.setSprinting(false);
     }
-    private boolean wTap(CompanionPlayer self) { if (wTapTicks <= 0) return false; wTapTicks--; FollowModule.clearInputs(self); self.zza = 1.0F; self.setSprinting(false); return true; }
-    private void strafe(CompanionPlayer self, LivingEntity target) { Vec3 escape = planner.chooseEscape(self, threats(self, target)); FollowModule.face(self, target.position().subtract(self.position())); FollowModule.walk(self, false, false); self.xxa = escape.x >= 0.0 ? 0.85F : -0.85F; self.zza = 0.0F; }
+    private boolean wTap(CompanionPlayer self, LivingEntity target) { if (wTapTicks <= 0) return false; wTapTicks--; if (target instanceof Player && CombatMovementPlanner.shouldCriticalApproach(CombatDefenseAndWeapon.attackDistance(self, target), self.onGround())) approach(self, target); else { FollowModule.clearInputs(self); self.zza = 1.0F; self.setSprinting(false); } return true; }
+    private void strafe(CompanionPlayer self, LivingEntity target) { Vec3 escape = planner.chooseEscape(self, threats(self, target)); FollowModule.face(self, target.position().subtract(self.position())); FollowModule.walk(self, false, false); if (target instanceof Player) { self.xxa = escape.x >= 0.0 ? 1.0F : -1.0F; self.zza = -0.85F; } else { self.xxa = escape.x >= 0.0 ? 0.85F : -0.85F; self.zza = 0.0F; } }
     private static void sectorEscape(CompanionPlayer self, Vec3 direction) { move(self, direction); self.setJumping(true); }
     private static void move(CompanionPlayer self, Vec3 direction) {
         FollowModule.face(self, direction);
         FollowModule.walk(self, false, true);
     }
-    private static void aim(CompanionPlayer self, LivingEntity target) {
+    private static void lookAt(CompanionPlayer self, LivingEntity target) {
         Vec3 delta = CombatHitboxAim.aimPoint(self, target).subtract(self.getEyePosition());
         float yaw = CombatShieldPolicy.aimYaw(delta); self.setYRot(yaw); self.yBodyRot = yaw; self.yHeadRot = yaw;
         self.setXRot(CombatShieldPolicy.aimPitch(delta));
