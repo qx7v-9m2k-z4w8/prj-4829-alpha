@@ -27,12 +27,12 @@ public final class CombatModule implements CompanionModule {
         if (!board.alive) return;
         LivingEntity target = selectTarget(board, self);
         if (target == null || !validTarget(board, self, target)) {
-            if (self.hurtTime > 0 && self.getLastHurtByMob() != null) lookAt(self, self.getLastHurtByMob());
+            if (self.hurtTime > 0 && self.getLastHurtByMob() != null) lookAt(self, self.getLastHurtByMob()); if (CombatShieldPolicy.tickCombat(self, null)) return;
             if (board.busyWithCombat || board.combatTarget != null) {
                 CompanionStance.endCombat(board, self);
                 FollowModule.clearInputs(self);
             }
-            CombatDebugLogger.scan(self, board, "no-valid-target", defense.shieldHoldTicks());
+            CombatDebugLogger.scan(self, board, "no-valid-target", CombatShieldPolicy.activeHoldTicks(self));
             return;
         }
         CompanionStance.combat(board, self, target);
@@ -46,7 +46,7 @@ public final class CombatModule implements CompanionModule {
         boolean criticalFall = !self.onGround() && self.getDeltaMovement().y < 0.0 && self.fallDistance > 0.0;
         boolean attackNow = !CombatDefenseAndWeapon.isConsumingFood(self) && CombatDefenseAndWeapon.canAttack(self, target);
         if (!attackNow && attacker != null && CombatShieldPolicy.inProximity(CombatDefenseAndWeapon.attackDistance(self, attacker))) lookAt(self, attacker);
-        defense.tick(self, attacker == null ? target : attacker, attackNow);
+        if (CombatShieldPolicy.tickCombat(self, attacker == null ? target : attacker)) { wTapTicks = 0; return; }
         if (wTap(self, target)) { log(self, target, board, "W_TAP", "two-tick-post-hit-sprint-reset"); return; }
         if (attackNow) {
             self.attack(target); self.swing(InteractionHand.MAIN_HAND, true); wTapTicks = 2; self.setSprinting(false);
@@ -245,6 +245,6 @@ public final class CombatModule implements CompanionModule {
     }
     private void log(CompanionPlayer self, LivingEntity target, CompanionBlackboard board,
                      String branch, String reason) {
-        CombatDebugLogger.tick(self, target, board, branch, reason, defense.shieldHoldTicks());
+        CombatDebugLogger.tick(self, target, board, branch, reason, CombatShieldPolicy.activeHoldTicks(self));
     }
 }
