@@ -6,6 +6,7 @@ public class FollowModule implements CompanionModule {
     public void tickCombat(CompanionBlackboard board, CompanionPlayer self, LivingEntity target) { tickInternal(board, self, target, true); }
     private void tickInternal(CompanionBlackboard board, CompanionPlayer self, LivingEntity target, boolean combat) { long perfStarted = System.nanoTime(); DebugLogger.begin(self); try {
         CompanionDebugEvents.heartbeat("FOLLOW_MODULE", "tick");
+        if (!combat && board.followTarget != null && !board.sitting && !board.standingHold && board.combatTarget == null && board.forcedAttackTarget == null) { board.combatStand = false; board.busyWithCombat = false; }
         CompanionStance.sync(board, self); activeTarget = target;
         if (!combat) rebindOwner(board, self); board.aiControlledAscent = false; board.aiAscentDirection = Vec3.ZERO; board.aiAscentTarget = null;
         Vec3 targetPos = target == null ? null : target.position(); targetRawWater = AquaticMotionController.isTargetInWater(self.serverLevel(), target);

@@ -86,7 +86,12 @@ final class CompanionAttitudeCommands {
             switch (mode) {
                 case "sit" -> CompanionStance.sit(companion);
                 case "stand" -> CompanionStance.stand(companion);
-                case "follow" -> CompanionStance.follow(companion);
+                case "follow" -> {
+                    CompanionBlackboard board = companion.getBlackboard();
+                    board.standingHold = false;
+                    board.sitting = false;
+                    CompanionStance.follow(companion);
+                }
                 default -> throw new IllegalArgumentException(mode);
             }
         }
