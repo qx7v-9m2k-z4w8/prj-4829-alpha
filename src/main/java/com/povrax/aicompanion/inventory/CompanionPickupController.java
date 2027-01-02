@@ -22,6 +22,8 @@ public final class CompanionPickupController {
     public static final int COMMITMENT_TICKS = 35;
     public static final double CHAIN_RADIUS = 5.0;
     public static final double PLAYER_LEASH = 14.0;
+    public static final double OWNER_PICKUP_RADIUS = 5.5;
+    public static final double OWNER_ABORT_DISTANCE = 6.0;
     public static final double LOOT_SPRINT_DISTANCE = 3.5;
 
     private CompanionPickupController() {
@@ -29,7 +31,13 @@ public final class CompanionPickupController {
 
     public static void tick(CompanionBlackboard board, CompanionPlayer self) {
         CompanionBehaviorState state = board.behavior;
-        if (!idle(board, self) || !withinPlayerLeash(self)) {
+        boolean looting = state.isLootSweepActive();
+        ServerPlayer owner = owner(self);
+        if (!withinPlayerLeash(self, owner)) {
+            abortPickup(board, state, self, owner, looting);
+            return;
+        }
+        if (!idle(board, self)) {
             state.lootSweepTicks = 0;
             state.lootTargetId = null;
             return;
@@ -37,11 +45,11 @@ public final class CompanionPickupController {
         state.tickLootSweep();
         ItemEntity drop = currentDrop(self, state);
         if (drop == null) {
-            drop = nearestDrop(self, CHAIN_RADIUS);
+            drop = nearestDrop(self, OWNER_PICKUP_RADIUS);
             if (drop != null) state.startLootSweep(drop.getUUID(), COMMITMENT_TICKS);
         }
         if (drop == null) {
-            FollowModule.clearInputs(self);
+            if (looting) FollowModule.clearInputs(self);
             return;
         }
         double distance = self.distanceTo(drop);
@@ -86,7 +94,7 @@ public final class CompanionPickupController {
 
     private static ItemEntity currentDrop(CompanionPlayer self, CompanionBehaviorState state) {
         if (!state.isLootSweepActive()) return null;
-        for (ItemEntity drop : drops(self, CHAIN_RADIUS)) {
+        for (ItemEntity drop : drops(self, OWNER_PICKUP_RADIUS)) {
             if (drop.getUUID().equals(state.lootTargetId)) return drop;
         }
         state.lootSweepTicks = 0;
@@ -112,11 +120,24 @@ public final class CompanionPickupController {
                 item -> item.isAlive() && !item.getItem().isEmpty() && item.distanceToSqr(self) <= radius * radius);
     }
 
-    private static boolean withinPlayerLeash(CompanionPlayer self) {
+    private static ServerPlayer owner(CompanionPlayer self) {
+        UUID ownerId = self.getOwner();
+        if (ownerId == null || self.getServer() == null) return null;
+        return self.getServer().getPlayerList().getPlayer(ownerId);
+    }
+
+    private static boolean withinPlayerLeash(CompanionPlayer self, ServerPlayer owner) {
         UUID ownerId = self.getOwner();
         if (ownerId == null || self.getServer() == null) return true;
-        ServerPlayer owner = self.getServer().getPlayerList().getPlayer(ownerId);
-        return owner != null && self.distanceTo(owner) <= PLAYER_LEASH;
+        return owner != null && self.distanceTo(owner) <= OWNER_ABORT_DISTANCE;
+    }
+
+    private static void abortPickup(CompanionBlackboard board, CompanionBehaviorState state,
+                                    CompanionPlayer self, ServerPlayer owner, boolean clearMovement) {
+        state.lootSweepTicks = 0;
+        state.lootTargetId = null;
+        if (owner != null) board.followTarget = owner;
+        if (clearMovement) FollowModule.clearInputs(self);
     }
 
     private static boolean hostileNearby(CompanionPlayer self, double radius) {
