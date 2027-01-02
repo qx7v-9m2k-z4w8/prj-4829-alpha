@@ -169,10 +169,8 @@ public final class CombatShieldPolicy {
     }
 
     private static boolean startShield(CompanionPlayer self) {
-        InteractionHand hand = CombatDefenseAndWeapon.shieldHand(self);
-        if (hand == null || self.isUsingItem()) return false;
-        if (hand == InteractionHand.OFF_HAND) self.startUsingItem(InteractionHand.OFF_HAND);
-        else self.startUsingItem(hand);
+        if (self.isUsingItem() || !(self.getOffhandItem().getItem() instanceof ShieldItem)) return false;
+        self.startUsingItem(InteractionHand.OFF_HAND);
         return self.isUsingItem();
     }
 
