@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BubbleColumnBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Objects;
@@ -114,23 +115,20 @@ public final class AquaticContext {
     public static boolean isTargetOnDryLand(boolean inWater, boolean underWater, boolean shoreWater) {
         return !inWater && !underWater && !shoreWater;
     }
-    public static boolean isTargetOnDryLand(ServerLevel level, ServerPlayer target) {
-        return target != null && isTargetOnDryLand(target.isInWater(), target.isUnderWater(),
-                hasShoreWater(target.blockPosition(), pos -> level.getFluidState(pos).is(FluidTags.WATER)));
+    public static boolean isTargetOnDryLand(ServerLevel level, LivingEntity target) {
+        return AquaticEntityTarget.dryLand(level, target);
     }
     public static boolean isTargetInWater(boolean inWater, boolean underWater, boolean shoreWater) {
         return !isTargetOnDryLand(inWater, underWater, shoreWater);
     }
-    public static boolean isTargetInWater(ServerLevel level, ServerPlayer target) {
-        return target != null && isTargetInWater(target.isInWater(), target.isUnderWater(),
-                hasShoreWater(target.blockPosition(), pos -> level.getFluidState(pos).is(FluidTags.WATER)));
+    public static boolean isTargetInWater(ServerLevel level, LivingEntity target) {
+        return AquaticEntityTarget.inWater(level, target);
     }
     public static boolean isTargetUnderwater(boolean inWater, boolean underWater, boolean shoreWater) {
         return underWater || !inWater && shoreWater;
     }
-    public static boolean isTargetUnderwater(ServerLevel level, ServerPlayer target) {
-        return target != null && isTargetUnderwater(target.isInWater(), target.isUnderWater(),
-                hasShoreWater(target.blockPosition(), pos -> level.getFluidState(pos).is(FluidTags.WATER)));
+    public static boolean isTargetUnderwater(ServerLevel level, LivingEntity target) {
+        return AquaticEntityTarget.underwater(level, target);
     }
     public static double movementCost(boolean sprint) { return sprint ? SPRINT_SWIM_COST : SWIM_ONE_BLOCK_COST; }
 

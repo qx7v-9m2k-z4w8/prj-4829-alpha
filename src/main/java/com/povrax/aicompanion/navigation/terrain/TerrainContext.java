@@ -1,7 +1,7 @@
 package com.povrax.aicompanion.navigation.terrain;
 import com.povrax.aicompanion.core.CompanionPlayer;
 import net.minecraft.core.BlockPos; import net.minecraft.core.Direction; import net.minecraft.server.level.ServerLevel; import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.block.Blocks; import net.minecraft.world.level.block.BushBlock; import net.minecraft.world.level.block.SlabBlock; import net.minecraft.world.level.block.StairBlock; import net.minecraft.world.level.block.DoorBlock; import net.minecraft.world.level.block.FenceGateBlock; import net.minecraft.world.level.block.TrapDoorBlock; import net.minecraft.world.level.block.TransparentBlock; import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.Blocks; import net.minecraft.world.level.block.BushBlock; import net.minecraft.world.level.block.FenceBlock; import net.minecraft.world.level.block.WallBlock; import net.minecraft.world.level.block.SlabBlock; import net.minecraft.world.level.block.StairBlock; import net.minecraft.world.level.block.DoorBlock; import net.minecraft.world.level.block.FenceGateBlock; import net.minecraft.world.level.block.TrapDoorBlock; import net.minecraft.world.level.block.TransparentBlock; import net.minecraft.world.level.block.IronBarsBlock; import net.minecraft.world.level.block.StainedGlassBlock; import net.minecraft.world.level.block.TintedGlassBlock;
 import net.minecraft.world.level.block.state.BlockState; import net.minecraft.world.level.block.state.properties.SlabType; import net.minecraft.world.phys.AABB; import net.minecraft.world.phys.Vec3; import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.Objects; import java.util.List;
 /** Server-side terrain queries and tick-based movement costs. */
@@ -42,28 +42,32 @@ public final class TerrainContext {
     public double avoidanceCost(BlockPos pos) { return avoidanceCost(access, pos); }
     public boolean bodyClear(BlockPos pos) { return bodyClear(access, pos); }
     public static boolean canWalkOn(Access access, BlockPos pos) {
-        if (!access.isLoaded(pos)) return false;
+        if (access == null || pos == null || !access.isLoaded(pos)) return false;
         BlockState state = access.stateAt(pos);
-        if (state == null || state.isAir() || isHazard(state) || !state.getFluidState().isEmpty() || isDoorwayBlock(state)) return false;
-        double top = access.supportHeight(pos);
-        return !Double.isNaN(top) && (top >= FULL_SUPPORT || isPartialSupport(state) && top > 0.0);
+        if (state == null || state.isAir() || isHazard(state) || !state.getFluidState().isEmpty() || isDoorwayBlock(state) || isImpassableBarrier(access, pos)) return false;
+        double surfaceY = surfaceY(access, pos);
+        return Double.isFinite(surfaceY) && surfaceY > pos.getY() && (isPartialSupport(state) || hasFullTopCollision(access, pos) || TerrainSurfacePolicy.isWalkableSurface(state, access.supportHeight(pos)));
     }
-    /** Stairs and bottom slabs are valid partial supports; other geometry keeps the full-support threshold. */
-    public static boolean isPartialSupport(BlockState state) {
-        return state != null && (state.getBlock() instanceof StairBlock
-                || state.getBlock() instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.BOTTOM);
-    }
+    public static double surfaceY(Access access, BlockPos pos) { return access == null || pos == null || !access.isLoaded(pos) ? Double.NaN : TerrainSurfacePolicy.surfaceY(pos, access.stateAt(pos), access.supportHeight(pos)); }
+    public static double surfaceY(BlockPos pos, VoxelShape shape) { return TerrainSurfacePolicy.surfaceY(pos, shape); }
+    public static double surfaceYAt(Access access, BlockPos pos) { if (access == null || pos == null || !access.isLoaded(pos)) return Double.NaN; BlockPos support = canWalkOn(access, pos) && !fullyPassable(access, pos) ? pos : pos.below(); return surfaceY(access, support); } public static double surfaceRise(Access access, BlockPos from, BlockPos to) { return surfaceYAt(access, to) - surfaceYAt(access, from); }
+    public static boolean isImpassableBarrier(BlockState state, double collisionHeight) { return state != null && !state.isAir() && !isDoorwayBlock(state) && !isHazard(state)
+            && (state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock || state.getBlock() instanceof IronBarsBlock || collisionHeight > 1.0); }
+    public static boolean isImpassableBarrier(Access access, BlockPos pos) { if (access == null || pos == null || !access.isLoaded(pos)) return false; BlockState state = access.stateAt(pos); return state != null && isImpassableBarrier(state, access.collisionHeight(pos)); }
+    public static boolean hasFullTopCollision(Access access, BlockPos pos) { if (isImpassableBarrier(access, pos)) return false; BlockState state = access.stateAt(pos); double top = surfaceY(access, pos) - pos.getY(); return state != null && Double.isFinite(top) && top >= FULL_SUPPORT && (state.is(Blocks.GLASS) || state.getBlock() instanceof StainedGlassBlock || state.getBlock() instanceof TintedGlassBlock || !access.clearAt(pos)); }
+    /** Stairs and bottom slabs are partial supports; top slabs use full top collision. */
+    public static boolean isPartialSupport(BlockState state) { return state != null && (state.getBlock() instanceof StairBlock || state.getBlock() instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.BOTTOM); }
     public static boolean canWalkThrough(Access access, BlockPos pos) {
         if (!access.isLoaded(pos)) return false;
         BlockState state = access.stateAt(pos);
         if (state == null || isHazard(state) || !state.getFluidState().isEmpty()) return false;
         if (isDoorwayBlock(state)) return isTraversableDoorway(state);
-        if (state.getBlock() instanceof TransparentBlock || state.getBlock() instanceof IronBarsBlock) return false;
+        if (isImpassableBarrier(access, pos) || state.getBlock() instanceof TransparentBlock || state.getBlock() instanceof IronBarsBlock) return false;
         return isPassablePlant(state) || access.clearAt(pos);
     }
     /** Plant blocks have no body collision and are traversable like air for route clearance. */
     public static boolean isPassablePlant(BlockState state) {
-        return state != null && state.getBlock() instanceof BushBlock;
+        return state != null && (state.getBlock() instanceof BushBlock || ClimbableBlockPolicy.isClimbable(state));
     }
     public static boolean fullyPassable(Access access, BlockPos pos) {
         if (!access.isLoaded(pos)) return false;
@@ -75,11 +79,11 @@ public final class TerrainContext {
         return state != null && (state.getBlock() instanceof DoorBlock || state.getBlock() instanceof TrapDoorBlock
                 || state.getBlock() instanceof FenceGateBlock);
     }
-    /** Closed and open hand-openable doorways are route nodes; iron doorway blocks never are. */
+    /** Open iron doorways are passable; closed iron doorways remain blocked. */
     public static boolean isTraversableDoorway(BlockState state) {
         if (state == null) return false;
-        if (state.getBlock() instanceof DoorBlock door) return door.type().canOpenByHand();
-        if (state.getBlock() instanceof TrapDoorBlock) return state.getBlock() != Blocks.IRON_TRAPDOOR;
+        if (state.getBlock() instanceof DoorBlock door) return state.getValue(DoorBlock.OPEN) || door.type().canOpenByHand();
+        if (state.getBlock() instanceof TrapDoorBlock) return state.getValue(TrapDoorBlock.OPEN) || state.getBlock() != Blocks.IRON_TRAPDOOR;
         return state.getBlock() instanceof FenceGateBlock;
     }
     public static boolean isOpenDoorway(BlockState state) {
@@ -97,9 +101,9 @@ public final class TerrainContext {
     /** A route node is either normal feet or a stair block with feet above it. */
     public static boolean canStand(Access access, BlockPos pos) {
         if (access == null || pos == null) return false;
-        return bodyClear(access, pos) && canWalkOn(access, pos.below()) || isStairSupport(access, pos) && bodyClear(access, pos.above());
+        return bodyClear(access, pos) && (canWalkOn(access, pos.below()) || ClimbableBlockPolicy.isClimbable(access.stateAt(pos))) || isPartialSupportAt(access, pos) && bodyClear(access, pos.above());
     }
-    public static boolean isStairSupport(Access access, BlockPos pos) { return access != null && pos != null && access.isLoaded(pos) && isStairBlock(access.stateAt(pos)) && canWalkOn(access, pos); }
+    public static boolean isPartialSupportAt(Access access, BlockPos pos) { return access != null && pos != null && access.isLoaded(pos) && isPartialSupport(access.stateAt(pos)) && canWalkOn(access, pos); } public static boolean isStairSupport(Access access, BlockPos pos) { return access != null && pos != null && access.isLoaded(pos) && isStairBlock(access.stateAt(pos)) && canWalkOn(access, pos); }
     /** Validates an ordinary step, including both orthogonal columns of a diagonal move. */
     public static boolean canStep(Access access, BlockPos current, BlockPos next) {
         if (access == null || current == null || next == null || !access.isLoaded(current) || !access.isLoaded(next)) return false;
@@ -164,7 +168,7 @@ public final class TerrainContext {
     public static double avoidanceCost(Access access, BlockPos pos) {
         if (!access.isLoaded(pos)) return COST_INF;
         BlockState state = access.stateAt(pos);
-        if (state == null || isHazard(state) || !state.getFluidState().isEmpty()) return COST_INF;
+        if (state == null || isHazard(state) || !state.getFluidState().isEmpty() || isImpassableBarrier(access, pos)) return COST_INF;
         double result = 0.0;
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             BlockPos adjacent = pos.relative(direction);
@@ -215,11 +219,8 @@ public final class TerrainContext {
         @Override public boolean clearAt(BlockPos pos) {
             return isLoaded(pos) && stateAt(pos).getCollisionShape(level, pos).isEmpty();
         }
-        @Override public double supportHeight(BlockPos pos) {
-            if (!isLoaded(pos)) return Double.NaN;
-            VoxelShape shape = stateAt(pos).getCollisionShape(level, pos);
-            return shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y);
-        }
+        @Override public double supportHeight(BlockPos pos) { if (!isLoaded(pos)) return Double.NaN; VoxelShape shape = stateAt(pos).getCollisionShape(level, pos); return shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y); }
+        @Override public double collisionHeight(BlockPos pos) { if (!isLoaded(pos)) return 0.0; VoxelShape shape = stateAt(pos).getCollisionShape(level, pos); return shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y) - shape.min(Direction.Axis.Y); }
         @Override public boolean noCollision(AABB box) { return level.noCollision(box); }
         @Override public boolean noCollisionExcept(AABB box, BlockPos... ignored) {
             if (level.noCollision(box)) return true;
@@ -241,6 +242,7 @@ public final class TerrainContext {
         boolean clearAt(BlockPos pos);
         double supportHeight(BlockPos pos);
         boolean noCollision(AABB box);
+        default double collisionHeight(BlockPos pos) { double top = supportHeight(pos); return Double.isNaN(top) ? 0.0 : Math.max(0.0, top); }
         default boolean noCollisionExcept(AABB box, BlockPos... ignored) { return noCollision(box); }
     }
 }

@@ -9,6 +9,7 @@ import java.util.HashMap; import java.util.List; import java.util.Map; import ja
 /** Gap-edge movement policy kept separate from route selection and replanning. */
 public final class TerrainMoveControl {
     public static final double TAKEOFF_SPRINT_DISTANCE = 0.9, GAP_JUMP_DISTANCE = 1.25;
+    public static final double AUTO_STEP_HEIGHT = TerrainSurfacePolicy.AUTO_STEP_HEIGHT, MAX_JUMP_RISE = TerrainSurfacePolicy.MAX_JUMP_RISE;
     public static final double LANDING_CENTER_DISTANCE = 0.45;
     public static final double LANDING_Y_TOLERANCE = 0.15, TARGET_BOB_BAND = 0.55;
     public static final float WALL_SLIDE_THROTTLE = 0.85F, STAIR_LANDING_THROTTLE = 0.98F;
@@ -16,22 +17,19 @@ public final class TerrainMoveControl {
     private static final ThreadLocal<String> BRANCH = new ThreadLocal<>();
     private static final Map<UUID, StallWindow> STALLS = new HashMap<>();
     private TerrainMoveControl() {}
+    public static boolean shouldEarlyJump(int dx, int dy, int dz, double rise, double edgeDistance) { if (!Double.isFinite(edgeDistance) || edgeDistance < 0.0 || edgeDistance > TerrainSurfacePolicy.EARLY_JUMP_LOOKAHEAD || dx == 0 && dz == 0) return false; if (TerrainRouteBridge.isGapEdge(dx, dz)) { int gap = TerrainRouteBridge.gapSize(dx, dz); return dy >= 0 && dy <= 1 && Double.isFinite(rise) && rise >= 0.0 && rise <= MAX_JUMP_RISE && (gap == 1 ? edgeDistance <= 0.45 : edgeDistance <= GAP_JUMP_DISTANCE); } return dy >= 0 && TerrainSurfacePolicy.isEarlyJump(rise, edgeDistance); }
+    public static boolean isAutoStep(double rise) { return TerrainSurfacePolicy.isAutoStep(rise); }
+    public static boolean shouldJumpForRise(double rise, boolean validGap) { return TerrainSurfacePolicy.isJumpableRise(rise, validGap); }
+    public static double surfaceRise(CompanionPlayer self, BlockPos next) { if (self == null || next == null) return Double.NaN; return TerrainContext.surfaceYAt(new TerrainContext(self).access(), next) - self.getY(); }
     public static void branch(String value) { if (value == null) BRANCH.remove(); else BRANCH.set(value); }
     public static String branch() { return BRANCH.get(); }
     public static void resetStall(CompanionPlayer self) { if (self != null) STALLS.remove(self.getUUID()); BRANCH.remove(); }
     /** Ordinary step jumps need block-backed evidence; gap takeoff keeps its separate policy. */
-    public static boolean canJump(boolean requested, boolean solidStep) {
-        return requested && solidStep;
-    }
-    public static boolean shouldWallSlide(boolean horizontalCollision, boolean canJump, boolean stalled) {
-        return horizontalCollision && !canJump && stalled;
-    }
-    public static float wallSlideX(boolean leftOpen, boolean rightOpen) {
-        return leftOpen ? WALL_SLIDE_THROTTLE : rightOpen ? -WALL_SLIDE_THROTTLE : 0.0F;
-    }
-    public static float stairLandingThrottle(boolean stairRise, boolean grounded) {
-        return stairRise && grounded ? STAIR_LANDING_THROTTLE : 1.0F;
-    }
+    public static boolean canJump(boolean requested, boolean solidStep) { return requested && solidStep; }
+    public static boolean canJump(boolean requested, boolean solidStep, double rise, boolean validGap) { return requested && solidStep && shouldJumpForRise(rise, validGap); }
+    public static boolean shouldWallSlide(boolean horizontalCollision, boolean canJump, boolean stalled) { return horizontalCollision && !canJump && stalled; }
+    public static float wallSlideX(boolean leftOpen, boolean rightOpen) { return leftOpen ? WALL_SLIDE_THROTTLE : rightOpen ? -WALL_SLIDE_THROTTLE : 0.0F; }
+    public static float stairLandingThrottle(boolean stairRise, boolean grounded) { return stairRise && grounded ? STAIR_LANDING_THROTTLE : 1.0F; }
     public static boolean shouldIgnoreVerticalBobbing(double previousY, double currentY) {
         return Double.isFinite(previousY) && Double.isFinite(currentY) && Math.abs(currentY - previousY) <= TARGET_BOB_BAND;
     }
@@ -102,9 +100,9 @@ public final class TerrainMoveControl {
         return along > edgeLengthSqr + 1.0E-9 ? Double.NaN : Math.hypot(rx - edgeX, rz - edgeZ);
     }
 
-    public static boolean shouldGapJump(Vec3 position, BlockPos previous, int dx, int dy, int dz, boolean grounded) {
+    public static boolean shouldGapJump(Vec3 position, BlockPos previous, int dx, double dy, int dz, boolean grounded) {
         double distance = distanceToTakeoffEdge(position, previous, dx, dz);
-        return grounded && (dy == 0 || dy == 1) && TerrainRouteBridge.gapSize(dx, dz) >= 2
+        return grounded && dy >= 0.0 && dy <= MAX_JUMP_RISE && TerrainRouteBridge.gapSize(dx, dz) >= 2
                 && TerrainRouteBridge.isGapEdge(dx, dz) && Double.isFinite(distance) && distance <= GAP_JUMP_DISTANCE;
     }
 
@@ -127,12 +125,13 @@ public final class TerrainMoveControl {
         BlockPos next = route.get(index);
         int dx = next.getX() - prev.getX(), dy = next.getY() - prev.getY();
         int dz = next.getZ() - prev.getZ(); TerrainContext.Access access = new TerrainContext(self).access();
+        double surfaceRise = TerrainContext.surfaceYAt(access, next) - self.getY();
         Vec3 delta = next.getBottomCenter().subtract(self.position());
         if (stairStep(self, prev, next, access)) { branch("stairStep"); return true; }
         if (wallSlide(self, prev, next, delta, access)) { branch("wallSlide"); return true; }
         if (dy < 0 || TerrainAStarPathfinder.isRejectedGap(dx, dz) || !TerrainRouteBridge.isGapEdge(dx, dz)
                 || TerrainRouteBridge.isStepUp(dx, dy, dz)) return false;
-        boolean longGap = TerrainRouteBridge.gapSize(dx, dz) >= 2;
+        boolean longGap = TerrainRouteBridge.gapSize(dx, dz) >= 2; double edgeDistance = distanceToTakeoffEdge(self.position(), prev, dx, dz);
         CompanionDebugEvents.heartbeat("TERRAIN_GAP", "index=" + index + " delta=" + dx + "," + dy + "," + dz + " gapDistance=" + TerrainRouteBridge.gapSize(dx, dz));
         boolean grounded = self.onGround();
         if (grounded && self.blockPosition().equals(next)) return false;
@@ -141,12 +140,12 @@ public final class TerrainMoveControl {
         double takeoffDistance = self.position().subtract(prev.getBottomCenter()).horizontalDistance();
         boolean stairTransition = TerrainContext.isStairTransition(access, prev, next);
         boolean bobbing = !longGap && isVerticalBobbingStep(self.position().y, prev, next) && !stairTransition;
-        boolean jump = grounded && !bobbing && (longGap ? shouldGapJump(self.position(), prev, dx, dy, dz, grounded) : TerrainRouteBridge.shouldTakeOff(self.position(), prev, dx, dz));
+        boolean jump = grounded && !bobbing && (shouldEarlyJump(dx, dy, dz, surfaceRise, edgeDistance) || longGap && dy <= 1 && shouldGapJump(self.position(), prev, dx, surfaceRise, dz, grounded) || !longGap && TerrainRouteBridge.shouldTakeOff(self.position(), prev, dx, dz));
         boolean sprint = shouldSprintGap(dx, dz, !grounded, takeoffDistance, jump);
         float approach = gapForward(dx, dz, false), takeoff = gapForward(dx, dz, true);
         if (!self.blockPosition().equals(prev)
                 && TerrainRouteBridge.shouldSuppressGapInput(self.blockPosition(), prev, dx, dy, dz)) {
-            FollowModule.walk(self, longGap && jump, sprint, !grounded ? takeoff : approach);
+            FollowModule.walk(self, jump, sprint, !grounded ? takeoff : approach);
             return true;
         }
         if (!grounded) {
@@ -175,7 +174,8 @@ public final class TerrainMoveControl {
         Vec3 direction = new Vec3(delta.x, 0.0, delta.z);
         if (direction.lengthSqr() < 1.0E-6) return false;
         direction = direction.normalize();
-        boolean jump = canJump(dy > 0, TerrainContext.canStep(access, prev, next));
+        double rise = TerrainContext.surfaceRise(access, prev, next);
+        boolean jump = canJump(dy > 0, TerrainContext.canStep(access, prev, next), rise, false);
         if (!shouldWallSlide(self.horizontalCollision, jump, isStalled(self, direction))) return false;
         Vec3 left = new Vec3(direction.z, 0.0, -direction.x);
         float xxa = wallSlideX(sideOpen(self, left), sideOpen(self, left.scale(-1.0)));

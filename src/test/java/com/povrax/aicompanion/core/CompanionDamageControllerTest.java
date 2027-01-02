@@ -30,6 +30,19 @@ public class CompanionDamageControllerTest {
     }
 
     @Test
+    public void foodConsumptionBlocksTheLowLevelMeleeGate() {
+        assertFalse(CompanionDamageController.attackAllowed(true));
+        assertTrue(CompanionDamageController.attackAllowed(false));
+    }
+
+    @Test
+    public void successfulAttackerHitCancelsShieldHold() {
+        assertTrue(CompanionDamageController.shouldCancelShield(true, true));
+        assertFalse(CompanionDamageController.shouldCancelShield(false, true));
+        assertFalse(CompanionDamageController.shouldCancelShield(true, false));
+    }
+
+    @Test
     public void environmentalDamageSkipsKnockbackPolicy() {
         assertTrue(CompanionDamageController.isEnvironmentalDamage(true, false, false));
         assertTrue(CompanionDamageController.isEnvironmentalDamage(false, true, false));

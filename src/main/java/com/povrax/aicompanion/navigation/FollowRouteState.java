@@ -11,6 +11,8 @@ final class FollowRouteState {
     static final int RECOVERY_DURATION_TICKS = 20;
     static final int RECOVERY_STUCK_THRESHOLD_TICKS = 10;
     static final double PASSED_NODE_DISTANCE = 2.0;
+    static final double PASSED_RADIUS = 0.85;
+    static final double CONTINUOUS_SPRINT_DISTANCE = 3.5, CONTINUOUS_SPRINT_RISE = 0.60;
     static final double UNDERWATER_NODE_APPROACH_DISTANCE = 0.35;
     static final double UNDERWATER_PASSED_NODE_DISTANCE = 0.85;
     static final double UNDERWATER_CENTERED_APPROACH_DISTANCE = 0.28;
@@ -98,6 +100,23 @@ final class FollowRouteState {
                 fullThreeDimensional ? UNDERWATER_PASSED_NODE_DISTANCE : PASSED_NODE_DISTANCE);
     }
 
+    static boolean shouldContinuousSprint(double targetDistance, double yawError, double rise,
+                                          boolean grounded, boolean inWater, boolean horizontalCollision) {
+        return shouldContinuousSprint(targetDistance, yawError, rise, grounded, inWater, horizontalCollision, false);
+    }
+
+    static boolean shouldContinuousSprint(double targetDistance, double yawError, double rise,
+                                          boolean grounded, boolean inWater, boolean horizontalCollision,
+                                          boolean stairOrSlab) {
+        return grounded && !inWater && Double.isFinite(targetDistance) && Double.isFinite(yawError)
+                && Double.isFinite(rise) && targetDistance > CONTINUOUS_SPRINT_DISTANCE
+                && FollowSteering.yawError(yawError, 0.0) <= FollowSteering.SHARP_TURN_DEGREES
+                && rise <= CONTINUOUS_SPRINT_RISE && (stairOrSlab || rise >= -CONTINUOUS_SPRINT_RISE)
+                && (!horizontalCollision || stairOrSlab);
+    }
+
+    static boolean shouldContinueRouteEnd(double targetDistance, double followDistance) { return Double.isFinite(targetDistance) && Double.isFinite(followDistance) && targetDistance > followDistance + FollowTraversal.NEAR_TARGET_MARGIN; }
+
     static boolean shouldHoldRisingNode(double selfY, double nextY) {
         return selfY < nextY - 0.15;
     }
@@ -127,11 +146,20 @@ final class FollowRouteState {
     static boolean shouldAdvancePassedDownhillNode(int nodeIndex, int routeSize, Vec3 toCurrent, Vec3 toNext) {
         return nodeIndex >= 0 && nodeIndex + 1 < routeSize
                 && new Vec3(toCurrent.x, 0.0, toCurrent.z)
-                .dot(new Vec3(toNext.x, 0.0, toNext.z)) <= 0.25;
+                .dot(new Vec3(toNext.x, 0.0, toNext.z)) <= 0.0;
     }
 
     static double nodeDistance(Vec3 toCurrent) {
         return Math.abs(toCurrent.y) > 0.1 ? toCurrent.length() : toCurrent.horizontalDistance();
+    }
+
+    /** Immediate horizontal progress test used by the land follow path, including the final node. */
+    static boolean shouldAdvancePassedNodeImmediate(int nodeIndex, int routeSize, Vec3 travelDir, Vec3 toCurrent) {
+        if (nodeIndex < 0 || nodeIndex >= routeSize || travelDir == null || toCurrent == null) return false;
+        double distance = toCurrent.horizontalDistance();
+        if (distance <= PASSED_RADIUS) return true;
+        if (travelDir.horizontalDistanceSqr() < 1.0E-6) return false;
+        return new Vec3(travelDir.x, 0.0, travelDir.z).dot(new Vec3(toCurrent.x, 0.0, toCurrent.z)) <= 0.0;
     }
 
     static boolean shouldAdvancePassedNode(int nodeIndex, int routeSize, Vec3 toCurrent, Vec3 toNext) {
@@ -141,7 +169,7 @@ final class FollowRouteState {
     static boolean shouldAdvancePassedNode(int nodeIndex, int routeSize, Vec3 toCurrent, Vec3 toNext,
                                            double maxDistance) {
         return nodeIndex >= 0 && nodeIndex + 1 < routeSize
-                && toCurrent.dot(toNext) <= 0.25 && toCurrent.length() < maxDistance;
+                && toCurrent.dot(toNext) <= 0.0 && toCurrent.length() < maxDistance;
     }
 
     static boolean shouldRecoverForward(boolean nearDropEdge, boolean stairOrSlab) {

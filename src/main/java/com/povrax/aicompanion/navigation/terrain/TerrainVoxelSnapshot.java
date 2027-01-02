@@ -2,7 +2,6 @@ package com.povrax.aicompanion.navigation.terrain;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -64,7 +63,7 @@ public final class TerrainVoxelSnapshot implements TerrainContext.Access {
     private static boolean special(BlockState state) {
         return state.getBlock() instanceof DoorBlock || state.getBlock() instanceof TrapDoorBlock
                 || state.getBlock() instanceof FenceGateBlock || state.getBlock() instanceof LadderBlock
-                || state.is(BlockTags.CLIMBABLE);
+                || ClimbableBlockPolicy.isClimbable(state);
     }
 
     private int index(BlockPos pos) {

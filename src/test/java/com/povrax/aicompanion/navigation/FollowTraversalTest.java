@@ -54,9 +54,10 @@ public class FollowTraversalTest {
     }
 
     @Test
-    public void stairAndSlabJumpOnlyWhenAscending() {
+    public void stairAndSlabJumpOnlyAboveAutoStepHeight() {
         assertTrue(FollowTraversal.stairJumpAllowed(false, 64.0, 64.0));
-        assertTrue(FollowTraversal.stairJumpAllowed(true, 64.0, 64.11));
+        assertFalse(FollowTraversal.stairJumpAllowed(true, 64.0, 64.60));
+        assertTrue(FollowTraversal.stairJumpAllowed(true, 64.0, 64.61));
         assertFalse(FollowTraversal.stairJumpAllowed(true, 64.0, 64.10));
         assertFalse(FollowTraversal.stairJumpAllowed(true, 64.0, 63.0));
     }
@@ -75,10 +76,13 @@ public class FollowTraversalTest {
         assertFalse(FollowTraversal.isNearTarget(4.3001, 1.8));
         assertTrue(FollowTraversal.isNearTarget(Double.NaN, 1.8));
         assertFalse(FollowTraversal.shouldJump(64.0, 64.0, 1.0, 4.0, 1.8, true, false));
-        assertTrue(FollowTraversal.shouldJump(64.0, 64.2, 1.0, 4.0, 1.8, true, false));
-        assertTrue(FollowTraversal.shouldJump(64.0, 64.0, 1.0, 4.0, 1.8, true, true));
-        assertTrue(FollowTraversal.shouldJump(64.0, 64.0, 2.0, 5.0, 1.8, true, false));
-        assertTrue(FollowTraversal.shouldJump(64.0, 64.0, 2.0, 5.0, 1.8, false, true));
+        assertFalse(FollowTraversal.shouldJump(64.0, 64.2, 1.0, 4.0, 1.8, true, false));
+        assertTrue(FollowTraversal.shouldJump(64.0, 64.61, 1.0, 4.0, 1.8, true, false));
+        assertFalse(FollowTraversal.shouldJump(64.0, 64.0, 1.0, 4.0, 1.8, true, true));
+        assertTrue(FollowTraversal.shouldJump(64.0, 64.61, 1.0, 4.0, 1.8, true, true));
+        assertFalse(FollowTraversal.shouldJump(64.0, 64.0, 2.0, 5.0, 1.8, true, false));
+        assertFalse(FollowTraversal.shouldJump(64.0, 64.0, 2.0, 5.0, 1.8, false, true));
+        assertTrue(FollowTraversal.shouldJump(64.0, 64.61, 2.0, 5.0, 1.8, false, true));
         assertFalse(FollowTraversal.shouldJump(64.0, 64.0, 2.0, 5.0, 1.8, false, false));
         assertTrue(FollowModule.shouldSprint(4.31, true, false, false, 0.0, 4.3));
         assertFalse(FollowModule.shouldSprint(4.3, true, false, false, 0.0, 4.3));

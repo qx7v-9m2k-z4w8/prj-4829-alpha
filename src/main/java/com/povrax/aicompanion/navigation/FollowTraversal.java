@@ -1,6 +1,6 @@
 package com.povrax.aicompanion.navigation;
 import com.povrax.aicompanion.core.CompanionPlayer;
-import com.povrax.aicompanion.navigation.aquatic.AquaticContext;
+import com.povrax.aicompanion.navigation.aquatic.AquaticContext; import com.povrax.aicompanion.navigation.terrain.TerrainMoveControl;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -13,6 +13,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.List;
@@ -56,7 +57,7 @@ public final class FollowTraversal {
         return targetPos.subtract(lookAhead);
     }
     /** Detect a low, collision-backed shoreline in the dominant forward column. */
-    public static boolean canWaterExit(CompanionPlayer self, ServerPlayer target) {
+    public static boolean canWaterExit(CompanionPlayer self, LivingEntity target) {
         if (!self.isInWater() || AquaticContext.isTargetInWater(self.serverLevel(), target)) {
             return false;
         }
@@ -91,8 +92,8 @@ public final class FollowTraversal {
         double waterSurface = self.blockPosition().getY() + self.getFluidHeight(FluidTags.WATER);
         return top >= waterSurface - 0.10 && top <= self.getY() + WATER_EXIT_MAX_HEIGHT;
     }
-    static final double NEAR_TARGET_MARGIN = 2.5;
-    static final double MAX_STEP_HEIGHT = 1.25;
+    static final double NEAR_TARGET_MARGIN = 2.5; static final double MAX_STEP_HEIGHT = 1.25;
+    static boolean isLowStep(double rise) { return rise <= TerrainMoveControl.AUTO_STEP_HEIGHT; }
     /** Unknown distances use the conservative near-player policy instead of auto-sprint jumping. */
     static boolean isNearTarget(double targetHorizontal, double followDistance) {
         return !Double.isFinite(targetHorizontal) || !Double.isFinite(followDistance)
@@ -101,22 +102,22 @@ public final class FollowTraversal {
     static boolean shouldJump(double selfY, double nextY, double horizontalDistance,
                               double targetHorizontal, double followDistance, boolean grounded,
                               boolean collisionJump) {
+        if (isLowStep(nextY - selfY)) return false;
         if (collisionJump) return true;
         if (!isNearTarget(targetHorizontal, followDistance)) {
-            return nextY > selfY + 0.1 || Double.isFinite(horizontalDistance)
-                    && (grounded || horizontalDistance <= FollowModule.PRE_JUMP_DISTANCE);
+            return Double.isFinite(horizontalDistance) && (grounded || horizontalDistance <= FollowModule.PRE_JUMP_DISTANCE);
         }
-        return nextY > selfY + 0.1 || collisionJump;
+        return true;
     }
     static final double PRE_JUMP_LOOKAHEAD_DISTANCE = 1.35;
     static boolean shouldPreJump(List<BlockPos> route, int nodeIndex, Vec3 selfPos, double selfY) {
         if (nodeIndex < 0 || nodeIndex + 1 >= route.size()) return false;
-        BlockPos next = route.get(nodeIndex + 1);
-        return next.getY() > selfY + 0.1 && next.getBottomCenter().subtract(selfPos).horizontalDistance() <= PRE_JUMP_LOOKAHEAD_DISTANCE;
+        return shouldPreJump(route.get(nodeIndex + 1), selfPos, selfY, route.get(nodeIndex + 1).getY());
     }
-    static boolean isJumpableStepHeight(double selfY, double topY) {
-        return Double.isFinite(topY) && topY > selfY + 0.1 && topY <= selfY + MAX_STEP_HEIGHT;
+    static boolean shouldPreJump(BlockPos next, Vec3 selfPos, double selfY, double nextSurfaceY) {
+        return nextSurfaceY > selfY + TerrainMoveControl.AUTO_STEP_HEIGHT && next.getBottomCenter().subtract(selfPos).horizontalDistance() <= PRE_JUMP_LOOKAHEAD_DISTANCE;
     }
+    static boolean isJumpableStepHeight(double selfY, double topY) { return Double.isFinite(topY) && topY > selfY + TerrainMoveControl.AUTO_STEP_HEIGHT && topY <= selfY + MAX_STEP_HEIGHT; }
     static final double PRE_CONTACT_LOOK_AHEAD = 0.85, PRE_CONTACT_STEP_HEIGHT = 1.05;
     static final double PRE_CONTACT_MIN_STEP_HEIGHT = 0.55, EDGE_EPSILON = 1.0E-6;
     static Vec3 preContactLookAhead(Vec3 pos, Vec3 velocity) {
@@ -131,7 +132,7 @@ public final class FollowTraversal {
         return Double.isFinite(topY) && topY >= selfY + PRE_CONTACT_MIN_STEP_HEIGHT && topY <= selfY + PRE_CONTACT_STEP_HEIGHT;
     }
     static boolean canPreContactStepJump(CompanionPlayer self, Vec3 moveDirection) {
-        if (self.horizontalCollision || !self.onGround() || self.isInWater() || self.isEyeInFluid(FluidTags.WATER)) return false;
+        if (!self.onGround() || self.isInWater() || self.isEyeInFluid(FluidTags.WATER)) return false;
         Vec3 ahead = preContactLookAhead(self.position(), moveDirection, self.getDeltaMovement());
         if (ahead == null) return false;
         ServerLevel level = self.serverLevel(); BlockPos step = BlockPos.containing(ahead);
@@ -143,7 +144,7 @@ public final class FollowTraversal {
         if (!level.isLoaded(step) || !level.isLoaded(step.above()) || !level.isLoaded(step.above(2))) return false;
         VoxelShape shape = level.getBlockState(step).getCollisionShape(level, step); if (shape.isEmpty()) return false;
         double top = step.getY() + shape.max(Direction.Axis.Y);
-        return isPreContactStepHeight(self.getY(), top) && !hasCollision(level, step.above()) && !hasCollision(level, step.above(2));
+        return top > self.getY() + TerrainMoveControl.AUTO_STEP_HEIGHT && isPreContactStepHeight(self.getY(), top) && !hasCollision(level, step.above()) && !hasCollision(level, step.above(2));
     }
     private static Direction horizontalFacing(Vec3 direction) { return Math.abs(direction.x) >= Math.abs(direction.z) ? direction.x >= 0.0 ? Direction.EAST : Direction.WEST : direction.z >= 0.0 ? Direction.SOUTH : Direction.NORTH; }
     static boolean onBlockEdge(Vec3 pos) { return onEdge(pos.x) || onEdge(pos.z); }
@@ -176,7 +177,7 @@ public final class FollowTraversal {
         return state.getBlock() instanceof StairBlock || state.getBlock() instanceof SlabBlock;
     }
     static boolean stairJumpAllowed(boolean stairOrSlab, double selfY, double nextY) {
-        return !stairOrSlab || nextY > selfY + 0.1;
+        return !stairOrSlab || !isLowStep(nextY - selfY) && nextY > selfY + TerrainMoveControl.AUTO_STEP_HEIGHT;
     }
     private static boolean hasFrontGround(ServerLevel level, BlockPos pos) {
         return hasCollision(level, pos) || hasCollision(level, pos.below());
@@ -224,7 +225,7 @@ public final class FollowTraversal {
                 || distance >= 0.32 - 1.0E-9 || !flatThree && !current.equals(prev);
     }
     /** Starts gliding only for a distant target with a usable chest elytra and open sky. */
-    public static boolean tryStartElytra(CompanionPlayer self, ServerPlayer target, double distance) {
+    public static boolean tryStartElytra(CompanionPlayer self, LivingEntity target, double distance) {
         if (self.onGround() || self.isFallFlying() || self.isInWater()
                 || AquaticContext.isTargetInWater(self.serverLevel(), target)) {
             return false;
@@ -235,7 +236,7 @@ public final class FollowTraversal {
         self.startFallFlying();
         return true;
     }
-    private static boolean openSky(CompanionPlayer self, ServerPlayer target) {
+    private static boolean openSky(CompanionPlayer self, LivingEntity target) {
         return self.serverLevel().canSeeSky(self.blockPosition())
                 && self.serverLevel().canSeeSky(target.blockPosition());
     }

@@ -15,9 +15,10 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.IronBarsBlock;
-import net.minecraft.world.level.block.TransparentBlock;
+import net.minecraft.world.level.block.TransparentBlock; import net.minecraft.world.level.block.StainedGlassBlock; import net.minecraft.world.level.block.TintedGlassBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,8 +55,8 @@ public final class VanillaPathfinder {
         evaluator.setCanFloat(canFloat);
         pathFinder = new PathFinder(evaluator, MAX_VISITED_NODES);
     }
-    public List<BlockPos> update(CompanionPlayer self, ServerPlayer target) { return update(self, target, null); }
-    public List<BlockPos> update(CompanionPlayer self, ServerPlayer target, BlockPos goal) {
+    public List<BlockPos> update(CompanionPlayer self, LivingEntity target) { return update(self, target, null); }
+    public List<BlockPos> update(CompanionPlayer self, LivingEntity target, BlockPos goal) {
         ServerLevel level = self.serverLevel();
         if (routeLevel != level) {
             routeLevel = level;
@@ -85,12 +86,10 @@ public final class VanillaPathfinder {
         publish(self, target);
         return route;
     }
-    /** Resolve an airborne player to the standing position above the first collidable support below. */
-    public static BlockPos resolveGroundGoal(ServerLevel level, ServerPlayer target) {
-        BlockPos targetPos = target.blockPosition();
-        boolean airborne = !target.onGround() && !AquaticContext.isTargetInWater(level, target);
-        return resolveGroundGoal(targetPos, groundColumns(targetPos, target.getBoundingBox()), airborne,
-                pos -> level.isLoaded(pos) && !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty());
+    /** Resolve an airborne player to the continuous collision surface below the target. */
+    public static BlockPos resolveGroundGoal(ServerLevel level, LivingEntity target) {
+        if (level == null || target == null) return null; BlockPos pos = target.blockPosition(); boolean airborne = !target.onGround() && !com.povrax.aicompanion.navigation.aquatic.AquaticEntityTarget.inWater(level, target); if (!airborne) return pos;
+        for (int distance = 0; distance <= GROUND_SEARCH_DEPTH; distance++) for (BlockPos column : groundColumns(pos, target.getBoundingBox())) { BlockPos candidate = column.below(distance); if (!level.isLoaded(candidate)) continue; var shape = level.getBlockState(candidate).getCollisionShape(level, candidate); if (!shape.isEmpty()) return BlockPos.containing(candidate.getX(), TerrainContext.surfaceY(candidate, shape), candidate.getZ()); } return pos;
     }
     static List<BlockPos> groundColumns(BlockPos target, AABB box) {
         List<BlockPos> columns = new ArrayList<>(); columns.add(target);
@@ -133,6 +132,7 @@ public final class VanillaPathfinder {
     /** Keeps non-doorway transparent walls and iron doorways solid to the fallback pathfinder. */
     static BlockState fallbackState(BlockState state) {
         if (state == null) return null;
+        if (state.is(Blocks.GLASS) || state.getBlock() instanceof StainedGlassBlock || state.getBlock() instanceof TintedGlassBlock) return state;
         return !TerrainContext.isTraversableDoorway(state)
                 && (TerrainContext.isDoorwayBlock(state) || state.getBlock() instanceof TransparentBlock
                 || state.getBlock() instanceof IronBarsBlock) ? Blocks.STONE.defaultBlockState() : state;
@@ -192,7 +192,7 @@ public final class VanillaPathfinder {
                 || shouldRefresh(previousTarget, target, previousTick, tick);
     }
     static boolean shouldRefreshPartialRoute(boolean routeReachable, List<BlockPos> route, Vec3 selfPos) {
-        if (routeReachable || route.isEmpty()) return false;
+        if (routeReachable || route == null || route.isEmpty()) return false;
         BlockPos lastNode = route.get(route.size() - 1);
         double distance = PARTIAL_ROUTE_REFRESH_DISTANCE;
         return selfPos.distanceToSqr(lastNode.getBottomCenter()) <= distance * distance;
@@ -241,7 +241,7 @@ public final class VanillaPathfinder {
         }
         return proxy;
     }
-    private void publish(CompanionPlayer self, ServerPlayer target) {
+    private void publish(CompanionPlayer self, LivingEntity target) {
         Vec3 eye = self.getEyePosition();
         CompanionDebugEvents.emitFrame(new CompanionDebugEvents.Frame(
                 self.getUUID(), self.getName().getString(), self.position(), self.getBoundingBox(),

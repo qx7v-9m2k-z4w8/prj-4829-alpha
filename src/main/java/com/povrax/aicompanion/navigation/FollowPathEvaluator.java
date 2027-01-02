@@ -1,9 +1,10 @@
 package com.povrax.aicompanion.navigation;
 
 import com.povrax.aicompanion.navigation.aquatic.AquaticContext;
+import com.povrax.aicompanion.navigation.terrain.ClimbableBlockPolicy;
+import com.povrax.aicompanion.navigation.terrain.TerrainContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.CollisionGetter;
@@ -19,6 +20,7 @@ import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.function.Predicate;
 
@@ -29,6 +31,10 @@ final class FollowPathEvaluator extends WalkNodeEvaluator implements AquaticCont
         PathType type = super.getPathType(context, x, y, z);
         BlockPos pos = new BlockPos(x, y, z);
         BlockState state = context.getBlockState(pos);
+        VoxelShape collision = state.getCollisionShape(context.level(), pos);
+        double collisionHeight = collision.isEmpty() ? 0.0 : collision.max(Direction.Axis.Y) - collision.min(Direction.Axis.Y);
+        if (TerrainContext.isImpassableBarrier(state, collisionHeight)) return PathType.BLOCKED;
+        if (TerrainContext.isPartialSupport(state) && clearAt(pos.above()) && clearAt(pos.above(2))) return PathType.WALKABLE;
         if (isOpenWoodenTrapdoor(state)) return PathType.WALKABLE;
         boolean waterOrSwimming = mob.isInWater() || mob.isSwimming() || mob.hasPose(Pose.SWIMMING);
         if (shouldUseSwimmingTunnelType(waterOrSwimming, clearAt(pos), clearAt(pos.above()))) {
@@ -153,9 +159,15 @@ final class FollowPathEvaluator extends WalkNodeEvaluator implements AquaticCont
     }
 
     @Override
+    protected double getFloorLevel(BlockPos pos) {
+        VoxelShape shape = stateAt(pos).getCollisionShape(currentContext.level(), pos);
+        return shape.isEmpty() ? super.getFloorLevel(pos) : TerrainContext.surfaceY(pos, shape);
+    }
+
+    @Override
     public boolean solidAt(BlockPos pos) {
         BlockState state = stateAt(pos);
-        return !state.is(BlockTags.CLIMBABLE)
+        return !ClimbableBlockPolicy.isClimbable(state)
                 && !state.getCollisionShape(currentContext.level(), pos).isEmpty();
     }
 
@@ -184,9 +196,12 @@ final class FollowPathEvaluator extends WalkNodeEvaluator implements AquaticCont
         return closedBlockType(state, canOpen, true);
     }
 
-    /** Null leaves vanilla evaluation unchanged; iron and obstructed trapdoors stay blocked in both passes. */
+    /** Null leaves vanilla evaluation unchanged; closed iron and obstructed trapdoors stay blocked. */
     static PathType closedBlockType(BlockState state, boolean canOpen, boolean clearAbove) {
         boolean trapdoor = state.getBlock() instanceof TrapDoorBlock;
+        boolean openIronDoor = state.is(Blocks.IRON_DOOR) && state.getValue(DoorBlock.OPEN);
+        boolean openIronTrapdoor = state.is(Blocks.IRON_TRAPDOOR) && state.getValue(TrapDoorBlock.OPEN);
+        if (openIronDoor || openIronTrapdoor) return PathType.WALKABLE;
         if (state.is(Blocks.IRON_DOOR) || state.is(Blocks.IRON_TRAPDOOR) || trapdoor && !clearAbove) {
             return PathType.BLOCKED;
         }
@@ -206,7 +221,7 @@ final class FollowPathEvaluator extends WalkNodeEvaluator implements AquaticCont
     private static boolean hasClearAbove(PathfindingContext context, BlockPos pos) {
         BlockPos above = pos.above();
         BlockState state = context.level().getBlockState(above);
-        return state.is(BlockTags.CLIMBABLE)
+        return ClimbableBlockPolicy.isClimbable(state)
                 || state.getCollisionShape(context.level(), above).isEmpty();
     }
 }

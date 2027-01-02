@@ -1,8 +1,8 @@
 package com.povrax.aicompanion.navigation;
 
+import com.povrax.aicompanion.navigation.terrain.ClimbableBlockPolicy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -113,7 +113,7 @@ final class FollowLadderGraph {
 
     private static boolean passable(FollowPathEvaluator evaluator, BlockPos pos) {
         BlockState state = evaluator.stateAt(pos);
-        if (state.is(BlockTags.CLIMBABLE) || isOpenLadderTrapdoor(evaluator.level(), pos)) return true;
+        if (ClimbableBlockPolicy.isClimbable(state) || isOpenLadderTrapdoor(evaluator.level(), pos)) return true;
         if (FollowTrapdoorPolicy.isClosedWooden(state)) {
             return FollowTrapdoorPolicy.canPass(state, evaluator.canOpenDoors(),
                     trapdoorAboveClear(evaluator.level(), pos.above()));
@@ -123,13 +123,13 @@ final class FollowLadderGraph {
 
     private static boolean trapdoorAboveClear(BlockGetter level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.is(BlockTags.CLIMBABLE) || state.getCollisionShape(level, pos).isEmpty();
+        return ClimbableBlockPolicy.isClimbable(state) || state.getCollisionShape(level, pos).isEmpty();
     }
 
     static boolean hasSupport(BlockGetter level, BlockPos pos) {
         BlockPos below = pos.below();
         BlockState state = level.getBlockState(below);
-        return isLadderTopSupport(state.is(BlockTags.CLIMBABLE),
+        return isLadderTopSupport(ClimbableBlockPolicy.isClimbable(state),
                 level.getBlockState(pos).getBlock() instanceof TrapDoorBlock,
                 !state.getCollisionShape(level, below).isEmpty());
     }
@@ -139,7 +139,7 @@ final class FollowLadderGraph {
     }
 
     static boolean climbable(BlockGetter level, BlockPos pos) {
-        return level.getBlockState(pos).is(BlockTags.CLIMBABLE) || isOpenLadderTrapdoor(level, pos);
+        return ClimbableBlockPolicy.isClimbable(level.getBlockState(pos)) || isOpenLadderTrapdoor(level, pos);
     }
 
     private static boolean isOpenLadderTrapdoor(BlockGetter level, BlockPos pos) {
@@ -147,7 +147,7 @@ final class FollowLadderGraph {
     }
 
     static boolean isOpenLadderTrapdoor(BlockState state, BlockState below) {
-        return isOpenLadderTrapdoor(state, below.is(BlockTags.CLIMBABLE));
+        return isOpenLadderTrapdoor(state, ClimbableBlockPolicy.isClimbable(below));
     }
 
     static boolean isOpenLadderTrapdoor(BlockState state, boolean climbableBelow) {

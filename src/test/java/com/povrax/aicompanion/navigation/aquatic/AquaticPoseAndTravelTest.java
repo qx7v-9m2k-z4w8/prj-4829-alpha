@@ -21,6 +21,14 @@ public class AquaticPoseAndTravelTest {
     }
 
     @Test
+    public void groundedDryLandKeepsSprintDespiteShoreAquaticState() {
+        assertTrue(AquaticPoseAndTravel.allowSprint(true, true, false, true, false, false));
+        assertTrue(AquaticPoseAndTravel.allowSprint(true, true, true, false, true, true));
+        assertFalse(AquaticPoseAndTravel.allowSprint(true, true, false, false, true, true));
+        assertFalse(AquaticPoseAndTravel.allowSprint(false, false, false, true, false, false));
+    }
+
+    @Test
     public void swimmingNeverRequestsVanillaJump() {
         assertFalse(AquaticPoseAndTravel.allowWaterJump(true, true));
         assertTrue(AquaticPoseAndTravel.allowWaterJump(false, true));

@@ -17,7 +17,7 @@ import java.util.Set;
 
 /** Bounded, deterministic A* over the server-side terrain edge evaluators. */
 public final class TerrainAStarPathfinder {
-    public static final int MAX_VISITED_NODES = 2500;
+    public static final int MAX_VISITED_NODES = 6000;
     public static final int HORIZON_RADIUS = 16;
     public static final int VERTICAL_RADIUS = 32;
     public static final int UNREACHABLE_BACKOFF_TICKS = 60;
@@ -88,7 +88,7 @@ public final class TerrainAStarPathfinder {
                 Comparator.comparingDouble((QueueEntry entry) -> entry.f)
                         .thenComparingLong(QueueEntry::order));
         costs.put(origin, 0.0);
-        open.add(new QueueEntry(origin, heuristic(origin, target), 0.0, 0));
+        open.add(new QueueEntry(origin, WeightedAStarPolicy.priority(0.0, heuristic(origin, target)), 0.0, 0));
         long order = 1;
         int count = 0;
         while (!open.isEmpty() && count < budget) {
@@ -107,7 +107,7 @@ public final class TerrainAStarPathfinder {
                         || tentative >= costs.getOrDefault(next, Double.POSITIVE_INFINITY)) continue;
                 costs.put(next, tentative);
                 parents.put(next, current.pos);
-                open.add(new QueueEntry(next, tentative + heuristic(next, target), tentative, order++));
+                open.add(new QueueEntry(next, WeightedAStarPolicy.priority(tentative, heuristic(next, target)), tentative, order++));
             }
         }
         if (!goalInside) {
@@ -120,8 +120,9 @@ public final class TerrainAStarPathfinder {
     private static List<Edge> edges(TerrainContext.Access access, BlockPos from, boolean sprint) {
         Map<BlockPos, Edge> unique = new LinkedHashMap<>();
         for (Edge edge : DiagonalStepEvaluator.neighbors(access, from, sprint))
-            if (TerrainContext.canDiagonalStep(access, edge.from(), edge.to())) put(unique, edge);
-        for (Edge edge : StepAndParkourEvaluator.neighbors(access, from, sprint)) if (!isCardinalStep(edge)) put(unique, edge);
+            if (TerrainContext.canDiagonalStep(access, edge.from(), edge.to())) put(unique, edge, access);
+        for (Edge edge : StepAndParkourEvaluator.neighbors(access, from, sprint)) if (!isCardinalStep(edge)) put(unique, edge, access);
+        for (Edge edge : TerrainClimbableEvaluator.neighbors(access, from)) put(unique, edge, access);
         for (int dx : new int[]{-1, 1}) for (int dy = -1; dy <= 1; dy++) addCardinal(unique, access, from, dx, 0, dy, sprint);
         for (int dz : new int[]{-1, 1}) for (int dy = -1; dy <= 1; dy++) addCardinal(unique, access, from, 0, dz, dy, sprint);
         return new ArrayList<>(unique.values());
@@ -138,7 +139,7 @@ public final class TerrainAStarPathfinder {
         if (!TerrainContext.canStep(access, from, to)) return;
         Edge standard = StepAndParkourEvaluator.traverse(access, from, dx, dz, dy, sprint);
         double cost = standard == null ? cardinalCost(access, from, to, sprint) : standard.cost();
-        put(edges, new Edge(from.immutable(), to, cost));
+        put(edges, new Edge(from.immutable(), to, cost), access);
     }
 
     private static double cardinalCost(TerrainContext.Access access, BlockPos from, BlockPos to, boolean sprint) {
@@ -164,7 +165,25 @@ public final class TerrainAStarPathfinder {
         return isRejectedGap(to.getX() - from.getX(), to.getZ() - from.getZ());
     }
 
-    private static void put(Map<BlockPos, Edge> edges, Edge edge) {
+    private static Edge adjustEdge(TerrainContext.Access access, Edge edge) {
+        if (edge == null) return null;
+        BlockPos from = edge.from(), to = edge.to();
+        if (TerrainClimbableEvaluator.isClimbableEdge(access, from, to)) return edge;
+        double rise = TerrainContext.surfaceRise(access, from, to);
+        if (!Double.isFinite(rise) || rise < 0.0) return edge;
+        int nodeRise = to.getY() - from.getY();
+        boolean stairTransition = TerrainContext.isStairTransition(access, from, to);
+        if (rise > TerrainSurfacePolicy.MAX_JUMP_RISE
+                && !(stairTransition && nodeRise >= 0 && nodeRise <= 1)) return null;
+        int dx = to.getX() - from.getX(), dz = to.getZ() - from.getZ();
+        if (Math.abs(dx) > 1 || Math.abs(dz) > 1 || dx == 0 && dz == 0) return edge;
+        double costRise = stairTransition ? Math.min(rise, Math.max(0, nodeRise)) : rise;
+        double cost = TerrainSurfacePolicy.stepCost(TerrainSurfacePolicy.supportState(access, to), costRise, edge.cost());
+        return cost == edge.cost() ? edge : new Edge(from.immutable(), to.immutable(), cost);
+    }
+
+    private static void put(Map<BlockPos, Edge> edges, Edge edge, TerrainContext.Access access) {
+        edge = adjustEdge(access, edge);
         if (edge == null || isAscendingGap(edge.from(), edge.to()) || isRejectedGap(edge.from(), edge.to())
                 || edge.cost() <= 0.0 || !Double.isFinite(edge.cost()) || edge.cost() >= TerrainContext.COST_INF) return;
         edges.merge(edge.to(), edge, (first, second) -> first.cost() <= second.cost() ? first : second);

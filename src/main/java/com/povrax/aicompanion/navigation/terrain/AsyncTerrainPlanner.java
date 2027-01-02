@@ -1,5 +1,6 @@
 package com.povrax.aicompanion.navigation.terrain;
 
+import com.povrax.aicompanion.navigation.DebugLogger;
 import net.minecraft.core.BlockPos;
 
 import java.util.List;
@@ -61,12 +62,15 @@ public final class AsyncTerrainPlanner {
                             BlockPos goal, boolean sprint, int expansionBudget) {
         boolean failed = false;
         List<BlockPos> route = List.of();
+        long astarStarted = System.nanoTime(), astarNanos = 0L;
         try {
             route = TerrainAStarPathfinder.findPath(snapshot.access(), start, goal, sprint, expansionBudget);
         } catch (RuntimeException failure) {
             failed = true;
+        } finally {
+            astarNanos = System.nanoTime() - astarStarted;
         }
-        Result result = new Result(request, goal, route, failed, Thread.currentThread().getName());
+        Result result = new Result(request, goal, route, failed, Thread.currentThread().getName(), astarNanos);
         slot.latest.updateAndGet(previous -> previous == null || previous.requestId() <= request ? result : previous);
     }
 
@@ -74,7 +78,9 @@ public final class AsyncTerrainPlanner {
     public static Result poll(UUID owner) {
         if (owner == null) return null;
         Slot slot = SLOTS.get(owner);
-        return slot == null ? null : slot.latest.getAndSet(null);
+        Result result = slot == null ? null : slot.latest.getAndSet(null);
+        if (result != null) DebugLogger.astarElapsed(result.astarNanos());
+        return result;
     }
 
     public static void cancel(UUID owner) {
@@ -106,7 +112,13 @@ public final class AsyncTerrainPlanner {
         private final AtomicReference<Result> latest = new AtomicReference<>();
     }
 
-    public record Result(long requestId, BlockPos goal, List<BlockPos> route, boolean failed, String worker) {
+    public record Result(long requestId, BlockPos goal, List<BlockPos> route, boolean failed, String worker,
+                         long astarNanos) {
+        /** Retains the original result constructor for callers that do not need worker timing. */
+        public Result(long requestId, BlockPos goal, List<BlockPos> route, boolean failed, String worker) {
+            this(requestId, goal, route, failed, worker, 0L);
+        }
+
         public Result {
             goal = goal.immutable();
             route = TerrainAStarPathfinder.immutableRoute(route);

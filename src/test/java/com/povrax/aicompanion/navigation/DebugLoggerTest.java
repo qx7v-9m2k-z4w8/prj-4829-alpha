@@ -54,6 +54,15 @@ public class DebugLoggerTest {
         assertTrue(lines.get(0).contains("companions=2"));
     }
 
+    @Test public void workerElapsedAstarTimeIsRecordedInCallerTelemetry() {
+        DebugLogger.begin(20, "one");
+        DebugLogger.astarElapsed(3_000_000L);
+        DebugLogger.record(1_000_000L);
+        DebugLogger.begin(21, "two");
+        assertEquals(1, lines.size());
+        assertTrue(lines.get(0).contains("astarMs=3.000"));
+    }
+
     @Test public void slowTickEmitsImmediatelyButExactThresholdDoesNot() {
         DebugLogger.begin(1, "one");
         DebugLogger.record(8_000_000L);

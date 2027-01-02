@@ -1,15 +1,5 @@
 package com.povrax.aicompanion.navigation.aquatic;
-import com.povrax.aicompanion.core.CompanionPlayer;
-import com.povrax.aicompanion.core.CompanionSystemLog;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Pose;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
+import com.povrax.aicompanion.core.CompanionPlayer; import com.povrax.aicompanion.core.CompanionSystemLog; import net.minecraft.core.BlockPos; import net.minecraft.core.Direction; import net.minecraft.server.level.ServerPlayer; import net.minecraft.tags.FluidTags; import net.minecraft.world.effect.MobEffectInstance; import net.minecraft.world.effect.MobEffects; import net.minecraft.world.entity.LivingEntity; import net.minecraft.world.entity.Pose; import net.minecraft.world.level.block.Blocks; import net.minecraft.world.phys.Vec3;
 
 import java.util.function.Predicate;
 /** Server-side oxygen, Water Breathing and thermal/bubble emergency policy. */
@@ -32,7 +22,7 @@ public final class AquaticHazardAndAir {
     public void reset() { clearAir(); magmaCache.clear(); }
     public EmergencyIntent tick(CompanionPlayer self) { return tick(self, null, self.position()); }
     /** Active magma/cooperative intents are resolved before any hazard escape can win. */
-    public EmergencyIntent tick(CompanionPlayer self, ServerPlayer target, Vec3 targetPos) {
+    public EmergencyIntent tick(CompanionPlayer self, LivingEntity target, Vec3 targetPos) {
         AquaticContext.Access access = context(self).access();
         AquaticEmergencyPolicy.CoopTarget coop = AquaticEmergencyPolicy.cooperativeTarget(self, target, access);
         MobEffectInstance breathing = self.hasEffect(MobEffects.WATER_BREATHING) ? self.getEffect(MobEffects.WATER_BREATHING) : null;
@@ -80,7 +70,7 @@ public final class AquaticHazardAndAir {
         if (waterBreathingSurfacing && !shouldStartAirSurface(air)) return waterBreathingRecovered(self, access);
         return air >= maxAir;
     }
-    private EmergencyIntent airIntent(CompanionPlayer self, ServerPlayer target, AquaticContext.Access access) {
+    private EmergencyIntent airIntent(CompanionPlayer self, LivingEntity target, AquaticContext.Access access) {
         if (magmaRefill && !validMagmaTarget(self, access)) {
             magmaRefill = false; airTarget = null; magmaCache.invalidate(self.getUUID());
         }
@@ -139,7 +129,7 @@ public final class AquaticHazardAndAir {
     private void clearAir() {
         airSurfacing = false; waterBreathingSurfacing = false; magmaRefill = false; lifeVestActive = false; airTarget = null;
     }
-    private static EmergencyIntent hazard(CompanionPlayer self, ServerPlayer target, Vec3 targetPos,
+    private static EmergencyIntent hazard(CompanionPlayer self, LivingEntity target, Vec3 targetPos,
                                           AquaticContext.Access access, BlockPos excludedMagma) {
         BlockPos feet = self.blockPosition();
         BlockPos hazard = nearbyHazard(access, feet, excludedMagma);

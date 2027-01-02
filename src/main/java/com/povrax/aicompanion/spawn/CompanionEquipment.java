@@ -20,20 +20,26 @@ public final class CompanionEquipment {
     private CompanionEquipment() {
     }
 
+    public static void broadcast(CompanionPlayer player, EquipmentSlot slot, ItemStack stack) {
+        if (slot != null) broadcast(player, Map.of(slot, stack == null ? ItemStack.EMPTY : stack));
+    }
+
     public static void broadcast(CompanionPlayer player, Map<EquipmentSlot, ItemStack> changes) {
+        if (player == null) return;
         MinecraftServer server = player.getServer();
-        if (server == null || changes.isEmpty()) {
+        if (server == null || changes == null || changes.isEmpty()) {
             return;
         }
         List<Pair<EquipmentSlot, ItemStack>> slots = new ArrayList<>(changes.size());
         changes.forEach((slot, stack) -> slots.add(Pair.of(slot,
-                stack == null ? ItemStack.EMPTY : stack.copy())));
+                stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copy())));
         if (slots.isEmpty()) {
             return;
         }
         ClientboundSetEquipmentPacket packet = new ClientboundSetEquipmentPacket(player.getId(), slots);
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
-            if (viewer != player && viewer.serverLevel() == player.serverLevel()
+            if (viewer instanceof CompanionPlayer) continue;
+            if (viewer.serverLevel() == player.serverLevel()
                     && viewer.distanceToSqr(player) <= TRACKING_RANGE_SQR && viewer.connection != null) {
                 viewer.connection.send(packet);
             }

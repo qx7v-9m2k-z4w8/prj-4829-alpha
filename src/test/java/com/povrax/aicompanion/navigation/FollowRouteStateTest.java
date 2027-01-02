@@ -12,12 +12,12 @@ import static org.junit.Assert.assertTrue;
 
 public class FollowRouteStateTest {
     @Test
-    public void passedNodeUsesRelaxedDotBoundaryAndTwoBlockDistance() {
+    public void passedNodeUsesZeroDotBoundaryAndTwoBlockDistance() {
         Vec3 passed = new Vec3(-0.5, 0.0, 0.0);
         Vec3 ahead = new Vec3(0.5, 0.0, 0.0);
         assertTrue(FollowRouteState.shouldAdvancePassedNode(0, 2, passed, ahead));
         assertFalse(FollowRouteState.shouldAdvancePassedNode(1, 2, passed, ahead));
-        assertTrue(FollowRouteState.shouldAdvancePassedNode(0, 2, passed, passed));
+        assertFalse(FollowRouteState.shouldAdvancePassedNode(0, 2, passed, passed));
         assertFalse(FollowRouteState.shouldAdvancePassedNode(0, 2,
                 new Vec3(1.0, 0.0, 0.0), ahead));
         assertTrue(FollowRouteState.shouldAdvancePassedNode(0, 2,

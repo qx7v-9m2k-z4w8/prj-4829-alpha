@@ -25,10 +25,10 @@ public class VanillaPathfinderTest {
     private static final Vec3 ORIGIN = new Vec3(0, 64, 0);
 
     @BeforeClass public static void bootstrapBlocks() { SharedConstants.tryDetectVersion(); Bootstrap.bootStrap(); }
-    @Test public void fallbackStateRejectsIronDoorwaysAndTransparentWalls() {
+    @Test public void fallbackStateRejectsIronDoorwaysButPreservesGlass() {
         BlockState ironDoor = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.OPEN, false);
         assertEquals(Blocks.STONE.defaultBlockState(), VanillaPathfinder.fallbackState(ironDoor));
-        assertEquals(Blocks.STONE.defaultBlockState(), VanillaPathfinder.fallbackState(Blocks.GLASS.defaultBlockState()));
+        assertEquals(Blocks.GLASS.defaultBlockState(), VanillaPathfinder.fallbackState(Blocks.GLASS.defaultBlockState()));
         assertEquals(Blocks.OAK_DOOR.defaultBlockState(), VanillaPathfinder.fallbackState(Blocks.OAK_DOOR.defaultBlockState()));
     }
     @Test public void fallbackValidationPreservesExteriorDetour() {
@@ -64,6 +64,7 @@ public class VanillaPathfinderTest {
         assertFalse(VanillaPathfinder.shouldRefresh(ORIGIN, ORIGIN, 100, 101, false, route, lastNode.add(3.51, 0, 0)));
         assertFalse(VanillaPathfinder.shouldRefresh(ORIGIN, ORIGIN, 100, 101, true, route, lastNode));
         assertFalse(VanillaPathfinder.shouldRefresh(ORIGIN, ORIGIN, 100, 101, false, List.of(), lastNode));
+        assertFalse(VanillaPathfinder.shouldRefresh(ORIGIN, ORIGIN, 100, 101, false, null, lastNode));
     }
 
     @Test

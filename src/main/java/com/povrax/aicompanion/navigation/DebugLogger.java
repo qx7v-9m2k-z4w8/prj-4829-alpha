@@ -5,6 +5,11 @@ import com.povrax.aicompanion.core.CompanionPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -13,6 +18,12 @@ import java.util.Set;
 public final class DebugLogger {
     public static final double IMMEDIATE_MS = 8.0;
     private static final ThreadLocal<State> STATE = ThreadLocal.withInitial(State::new);
+    private static BufferedWriter xrayWriter;
+    private static boolean xrayFailed;
+
+    static {
+        initializeXray();
+    }
 
     private DebugLogger() {
     }
@@ -28,6 +39,7 @@ public final class DebugLogger {
     }
 
     public static void begin(long tick, Object companion) {
+        initializeXray();
         State state = STATE.get();
         if (state.tick != tick) {
             heartbeat(state);
@@ -59,6 +71,11 @@ public final class DebugLogger {
 
     public static void astar(long startedNanos) {
         STATE.get().astarMs += elapsedMs(startedNanos);
+    }
+
+    /** Records a worker-measured duration in the calling (normally server) thread's telemetry state. */
+    public static void astarElapsed(long elapsedNanos) {
+        STATE.get().astarMs += Math.max(0L, elapsedNanos) / 1.0E6;
     }
 
     public static void vanilla(long startedNanos) {
@@ -122,6 +139,52 @@ public final class DebugLogger {
 
     private static String vector(Vec3 pos) {
         return pos == null ? "null" : pos.x + "," + pos.y + "," + pos.z;
+    }
+
+    /** Open the automatic X-Ray sink once; no command or manual logging setup is required. */
+    public static synchronized void initializeXray() {
+        if (xrayFailed) return;
+        try {
+            xrayWriter();
+        } catch (IOException | RuntimeException ignored) {
+            xrayFailed = true;
+        }
+    }
+
+    private static BufferedWriter xrayWriter() throws IOException {
+        if (xrayWriter == null) {
+            String configured = System.getProperty("aicompanion.xray.log",
+                    System.getProperty("aicompanion.combat.log", "logs/companion-xray.log"));
+            Path path = Path.of(configured).toAbsolutePath();
+            Path parent = path.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            xrayWriter = Files.newBufferedWriter(path, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+        return xrayWriter;
+    }
+
+    public static synchronized void writeXray(String tag, String message) {
+        if (xrayFailed) return;
+        try {
+            BufferedWriter output = xrayWriter();
+            output.write(tag + " " + message);
+            output.newLine();
+            output.flush();
+        } catch (IOException | RuntimeException ignored) {
+            xrayFailed = true;
+        }
+    }
+
+    public static synchronized void resetXray() {
+        if (xrayWriter != null) {
+            try {
+                xrayWriter.close();
+            } catch (IOException ignored) {
+                // Reset must remain safe during test and server shutdown.
+            }
+        }
+        xrayWriter = null;
+        xrayFailed = false;
     }
 
     public static void reset() {

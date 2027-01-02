@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -30,7 +31,6 @@ final class FollowDoorController {
     private long lastInteractionTick = Long.MIN_VALUE;
     private boolean lastInteractionOpening = true;
     private final Map<BlockPos, Boolean> openedBlocks = new HashMap<>();
-
     /** Ladder interactions retain their direct, close-range behavior. */
     boolean tick(CompanionPlayer self, BlockPos next, Vec3 direction) { CompanionDebugEvents.heartbeat("DOOR", "opened=" + openedBlocks.size());
         BlockPos pos = findInteraction(self, next, direction);
@@ -54,7 +54,7 @@ final class FollowDoorController {
     boolean tickRoute(CompanionPlayer self, List<BlockPos> route, int nodeIndex) { CompanionDebugEvents.heartbeat("DOOR_ROUTE", "opened=" + openedBlocks.size());
         markEntered(self);
         if (tickClose(self)) return true;
-        BlockPos pos = FollowTrapdoorScanner.find(self);
+        BlockPos pos = FollowTrapdoorScanner.find(self); if (pos != null && isClosedFloorTrapdoor(self.serverLevel().getBlockState(pos))) pos = null;
         if (pos == null) pos = findRouteInteraction(self, route, nodeIndex);
         if (pos == null) return false;
         long tick = self.serverLevel().getServer().getTickCount();
@@ -103,7 +103,6 @@ final class FollowDoorController {
         }
         return false;
     }
-
     private static void interact(CompanionPlayer self, BlockPos pos, boolean opening) {
         BlockState state = self.serverLevel().getBlockState(pos);
         Vec3 center = pos.getCenter();
@@ -158,12 +157,14 @@ final class FollowDoorController {
         if (!level.isLoaded(pos)) return false;
         BlockState state = level.getBlockState(pos);
         boolean trapdoor = state.getBlock() instanceof TrapDoorBlock;
+        if (isClosedFloorTrapdoor(state)) return false;
         return isClosedOpenable(state) && (trapdoor
                 ? FollowTrapdoorPolicy.canInteract(self.position(), self.getBoundingBox(), pos, state)
                 : canInteractFrom(self.position(), self.getBoundingBox(), pos, state.getBlock() instanceof DoorBlock))
                 && FollowBarrierClearance.hasRearClearance(self, level, pos, direction);
     }
 
+    private static boolean isClosedFloorTrapdoor(BlockState state) { return state.getBlock() instanceof TrapDoorBlock && !state.getValue(TrapDoorBlock.OPEN) && state.getValue(TrapDoorBlock.HALF) == Half.BOTTOM; }
     static boolean isClosedOpenable(BlockState state) {
         return isOpenable(state) && !isOpen(state);
     }

@@ -2,6 +2,7 @@ package com.povrax.aicompanion.navigation;
 
 import com.povrax.aicompanion.core.CompanionPlayer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 /** Bounded body/path and head/target rotation shared by follow traversal modes. */
@@ -19,7 +20,8 @@ final class FollowRotation {
         float bodyYaw = turn(self.getYRot(), yaw(dx, dz), TURN_LIMIT);
         self.setYRot(bodyYaw);
         self.yBodyRot = bodyYaw;
-        ServerPlayer target = self.getBlackboard().followTarget;
+        LivingEntity target = self.getBlackboard().busyWithCombat && self.getBlackboard().combatTarget != null
+                ? self.getBlackboard().combatTarget : self.getBlackboard().followTarget;
         Vec3 look = target == null ? new Vec3(dx, dy, dz)
                 : target.getEyePosition().subtract(self.getEyePosition());
         double lookHorizontal = target == null ? horizontal : Math.hypot(look.x, look.z);
@@ -53,7 +55,7 @@ final class FollowRotation {
         self.setXRot(softPitch(self.getXRot(), dy, horizontal));
     }
 
-    static void faceTargetSoft(CompanionPlayer self, ServerPlayer target) {
+    static void faceTargetSoft(CompanionPlayer self, LivingEntity target) {
         if (target == null) return;
         Vec3 look = targetLook(self.getEyePosition(), target.getEyePosition());
         double horizontal = Math.hypot(look.x, look.z);
@@ -87,7 +89,8 @@ final class FollowRotation {
     static void faceAirControl(CompanionPlayer self, float bodyYaw) {
         self.setYRot(bodyYaw);
         self.yBodyRot = bodyYaw;
-        ServerPlayer target = self.getBlackboard().followTarget;
+        LivingEntity target = self.getBlackboard().busyWithCombat && self.getBlackboard().combatTarget != null
+                ? self.getBlackboard().combatTarget : self.getBlackboard().followTarget;
         if (target == null) {
             return;
         }

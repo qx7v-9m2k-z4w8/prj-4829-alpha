@@ -1,10 +1,10 @@
 package com.povrax.aicompanion.navigation;
 
 import com.povrax.aicompanion.core.CompanionPlayer;
+import com.povrax.aicompanion.navigation.terrain.ClimbableBlockPolicy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -40,7 +40,7 @@ final class FollowBarrierClearance {
     }
 
     static boolean isPassable(ServerLevel level, BlockPos pos) {
-        return level.isLoaded(pos) && (level.getBlockState(pos).is(BlockTags.CLIMBABLE)
+        return level.isLoaded(pos) && (ClimbableBlockPolicy.isClimbable(level.getBlockState(pos))
                 || level.getBlockState(pos).getCollisionShape(level, pos).isEmpty());
     }
 

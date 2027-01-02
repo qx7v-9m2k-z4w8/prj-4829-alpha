@@ -25,9 +25,10 @@ public class FollowModuleTest {
     }
 
     @Test
-    public void preContactAndCloseRisingNodesForceJumpWithoutGuards() {
+    public void closeRisingNodesForceJumpOnlyAboveAutoStepHeight() {
         assertTrue(FollowModule.shouldForceRisingStep(true, 64.0, 64.0, 2.0));
-        assertTrue(FollowModule.shouldForceRisingStep(false, 64.0, 64.11, 1.35));
+        assertFalse(FollowModule.shouldForceRisingStep(false, 64.0, 64.60, 1.35));
+        assertTrue(FollowModule.shouldForceRisingStep(false, 64.0, 64.61, 1.35));
         assertFalse(FollowModule.shouldForceRisingStep(false, 64.0, 64.11, 1.36));
         assertFalse(FollowModule.shouldForceRisingStep(false, 64.0, 64.1, 0.5));
         assertFalse(FollowModule.shouldForceRisingStep(false, 64.0, 63.0, 0.5));
@@ -221,12 +222,24 @@ public class FollowModuleTest {
     @Test
     public void sharpTurnUsesWrappedAngleAndDampsOnlyHorizontalVelocity() {
         assertFalse(FollowSteering.isSharpTurn(25.0, 0.0));
-        assertTrue(FollowSteering.isSharpTurn(25.01, 0.0));
+        assertFalse(FollowSteering.isSharpTurn(25.01, 0.0));
+        assertFalse(FollowSteering.isSharpTurn(45.0, 0.0));
+        assertTrue(FollowSteering.isSharpTurn(45.01, 0.0));
         assertFalse(FollowSteering.isSharpTurn(179.0, -179.0));
         assertTrue(FollowSteering.isSharpTurn(90.0, 0.0));
         Vec3 damped = FollowSteering.dampHorizontal(new Vec3(2.0, 3.0, -4.0));
         assertEquals(1.3, damped.x, 0.000001);
         assertEquals(3.0, damped.y, 0.000001);
         assertEquals(-2.6, damped.z, 0.000001);
+    }
+
+    @Test
+    public void followJumpSprintPolicyIsOptOutOnly() {
+        assertTrue(FollowJumpSprintPolicy.shouldBoost(true, 4.51, 14.99, 3, 3,
+                true, false, false));
+        assertFalse(FollowJumpSprintPolicy.shouldBoost(false, 4.51, 0.0, 3, 3,
+                true, false, false));
+        assertFalse(FollowJumpSprintPolicy.shouldBoost(true, 4.51, 15.0, 3, 3,
+                true, false, false));
     }
 }

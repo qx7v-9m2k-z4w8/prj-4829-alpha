@@ -1,5 +1,86 @@
 # CHANGELOG
 
+## 2026-12-27 — Batch 4A–5: threat-only shield and mob tactics
+### Eklenenler (Added)
+- Added zero-tick, threat-only shield raising for nearby melee swings/animations and incoming projectiles, with Witch/magic exemption and immediate lowering on block, hurt, magic or ready counter. Added continuous `xxa = ±0.85F` strafing, post-strike W-Tap sprint reset and sector-escape jumping.
+- Added Creeper reverse-direction sprint-jump escape beyond `6.5` blocks, Skeleton/Pillager perpendicular arrow/firework dodge with `xxa = ±1.0F`, bow/crossbow sprint-jump movement, Ravager `2.6`-block kiting, movement-only Enderman approach with `CombatHitboxAim`-owned `minY + 0.35` ankle aim, and Witch potion side-strafing, continuous sprint-jumps and healing-potion cancellation.
+
+### Düzeltilenler (Fixed)
+- Preserved the legacy `heavyKite` contract while giving Ravager a separate `2.6`-block threshold, and preserved B18's single attack path and existing combat priorities.
+
+### Doğrulama (Verification)
+- Batch 4A final code/test head `d1cca99301b182d2928e5c2a4ae37b3edbd23597` passed PR #15 run `53264863280`. Batch 4B final head `12941c7a4ac65e82f25f1922a5fa25fef71c0943` passed run `53265350204`.
+- Batch 5A documentation head `9c43a4ce448685bd967442d424bf67f7e8adf2da` passed run `53265507105` / job `164953919758`, including mod-JAR upload. This Batch 5B changes only `CHANGELOG.md`; its final exact-head CI is checked separately. Remote CI is compile/unit-test evidence only — no independent local Java/Gradle, runtime, GameTest, measured-TPS or zero-hit validation is claimed. All Java files remain ≤250 lines, `CompanionPlayer.java` remains ≤150 lines, `client/` and `build.gradle` are unchanged, and PR #15 remains open, draft and unmerged.
+
+## 2026-12-27 — Weighted terrain search, climbables and route safety
+### Eklenenler (Added)
+- Added terrain weighted A* queue scoring `f=g+1.35h`, a `6000`-node expansion budget and focused score/budget regressions.
+- Added asynchronous A* duration propagation into `astarMs` telemetry, null/zero-node route guards, shared vine/ladder/scaffolding recognition and clearance-checked climb edges.
+- Added vine climbing and wooden-versus-iron door/trapdoor JUnit regressions while preserving B18's single combat attack path and `CombatHitboxAim`-owned Enderman ankle aim.
+
+### Doğrulama (Verification)
+- Code/test head `7af54f4e90af32efe0169340264ba4e57e4b214f` passed PR #15 remote Gradle compile/unit-test CI run `53250441365`, including mod-JAR upload.
+- This single-file changelog batch is followed by a separate final exact-head CI check. Remote CI is not independent local Java/Gradle, runtime, measured-TPS, GameTest or zero-hit validation. All Java files remain ≤250 lines, `CompanionPlayer.java` remains 149 lines, `client/` and `build.gradle` are unchanged, and PR #15 remains open, draft and unmerged.
+
+## 2026-12-27 — Route continuity, continuous terrain and reactive combat
+### Eklenenler (Added)
+- Added double-buffered async route retention, projection/`0.85`-block passed-node advancement, partial-route forward continuation, physical collision-top surface policy, five-tick shield warmup and focused follow/terrain/combat regressions.
+- Added reactive combat spacing, opposite-centroid zombie repath and rear-wall side escape while retaining valid-target, reach, `35°`, LOS and food-use guards.
+
+### Düzeltilenler (Fixed)
+- Removed intermediate node braking and preserved sprint through short stair/slab rises and grounded land near shore water. Terrain step/jump/cost boundaries and diagonal shoulder checks are centralized; valid stair-flight A* routes remain reachable.
+- Ready attacks are no longer suppressed by hurt/knockback, spam hits, close range or blocked path nodes. Shield pre-raise uses direct attacker alignment and lowers only for an executed counter-strike at own cooldown `>=0.90`.
+
+### Doğrulama (Verification)
+- Code/test head `29b7487` passed PR #15 remote Gradle compile/unit-test CI run `53237414451`. Batch 15 updated only `ARCHITECTURE.md` and `TASKS.md`; this Batch 16 changes only `CHANGELOG.md` and receives a separate final exact-head CI check.
+- Remote CI is not independent local Java/Gradle, live-game, GameTest, measured-TPS or zero-hit validation. All Java classes remain ≤250 lines, `CompanionPlayer.java` remains 147 lines, `client/` and `build.gradle` are unchanged, and PR #15 remains open, draft and unmerged.
+
+## 2026-12-27 — Continuous half-slab surfaces and pursuit fluidity
+### Düzeltilenler (Fixed)
+- Collision-shape maximum Y now supplies continuous surface heights for bottom/top slabs, stairs and full blocks; empty shapes resolve to zero height, and fallback airborne goals use the same surface resolution.
+- Auto-step remains jump-free through `0.60` blocks. Ordinary rising jumps require a continuous rise strictly above `0.60` through `1.25`; valid gap route eligibility and takeoff policy remain separate, including rejection of invalid route rises.
+- Pursuit steering uses a `3.0`-block distance lookahead with same-plane/clear-line guards, a `dot(toCurrent, toNext) <= 0` progress boundary, sharp turns above `45°`, and nonnegative cosine forward throttle.
+- Focused coverage was added or reconciled for continuous surfaces, auto-step/gap boundaries, pursuit distance, progress planes, wrapped turn angles and throttle values.
+
+### Doğrulama (Verification)
+- Code head `c4f1741` passed PR #15 remote Gradle compile/unit-test CI run `53227172040` / job `164831430719`.
+- This Batch 3D changes only `CHANGELOG.md`; the final exact-head CI is checked separately after the push and audit. No independent local Java/Gradle execution, runtime, GameTest, measured-TPS, live-game or merge claim is made. All Java classes remain ≤250 lines, `CompanionPlayer.java` remains at 147 lines and untouched in this revision, and `client/`/build files were not edited in this revision. PR #15 remains open, draft and unmerged.
+
+## 2026-12-27 — Follow-up: parkour, combat, diagnostics and equipment synchronization
+### Düzeltilenler (Fixed)
+- Full-top `minecraft:glass`, stained glass and tinted glass are walkable based on collision height rather than occlusion flags; fallback routing preserves all glass variants. Early jumping now covers rising steps, one-block gaps and approximately 0.6–1.1-block step-ups while retaining safe forward/sprint momentum.
+- Combat now uses Pythagorean 3D reach with `reach - 0.15` spacing, active cooldown kiting within 2.4 blocks, sprint-jumps at 3.0–5.5 blocks, downward-fall critical swings and an airborne-target parkour guard. Melee remains available while swimming/in water but is blocked during food consumption in both attack layers. Mob threats and lowest-current-HP enemy-player priority are explicit.
+- Shields hold for at least 10 ticks unless an incoming hit cancels them. Aiming uses `ClipContext` and visible AABB candidates, distinguishes swimming 0.6×0.6×0.6 cubes from standing hitboxes and can target exposed upper body.
+- `[COMBAT_XRAY]` now reaches the common `CompanionDebugEvents`/HUD stream and the dedicated file with XYZ, look angles, target/attitude/decision/stall details, cooldown percentage, shield hold ticks and inputs. Armor/off-hand changes and durability breaks, including `ItemStack.EMPTY`, are broadcast through equipment snapshots and hit-time synchronization.
+
+### Doğrulama (Verification)
+- Added focused JUnit regression coverage for glass/support/prefix/fallback behavior, early jumps, combat distance/movement/target policy, shield and food gates, diagnostics stream/file output, equipment comparison and hitbox aiming.
+- `ARCHITECTURE.md` and `TASKS.md` were updated in the preceding two-file batch. Final exact-head CI is checked after this changelog commit and the final audit; no result is claimed here before that check. Local Java/Gradle execution, live-game behavior and zero-hit combat remain unverified. Every Java class remains ≤250 lines, `CompanionPlayer.java` remains ≤150 lines, `client/` and `build.gradle` are unchanged, and PR #15 remains open, draft and unmerged.
+
+## 2026-12-27 — Milestone 2 Phase 2B: attitudes and acrobatic combat
+### Düzeltilenler (Fixed)
+- Added `ALLY`/`NEUTRAL`/`ENEMY` attitudes, per-player UUID overrides, forced attack targets and owner-safe resolution. Added sit/stand/state/playerstate/attack/stop commands with selector support and viewer-specific `§c`/`§e`/`§a` chat suggestions.
+- Added incoming and outgoing ALLY friendly-fire guards without changing companion ownership. Explicit `/companion attack` orders remain the exception and `/companion stop` restores the ALLY baseline.
+- Added universal weapon attribute inspection, full-cooldown and `reach - 0.15` attack rules, critical-opening detection, and shield strike/counter timing.
+- Added priority-8 combat with ENEMY auto-aggro, NEUTRAL retaliation, eight-sector 360° threat scanning, terrain-safe escape selection, kiting and low-health retreat. `FollowModule` is suspended through the core tick pipeline during combat; navigation files were not modified.
+- Added focused attitude, command, weapon, shield, sector and fake-terrain tests.
+
+### Doğrulama (Verification)
+- Production heads: 1A `c4bb95b` run `53204474927`; 1B `d49c95b` run `53204677205`; 1C `446a138` run `53204790203`; 2A `1d9954e` run `53204954234`; 3A `6ac63ee` run `53205138527`; 3B `f929a37` run `53205256990`.
+- Test heads: 4A `a0c5388` run `53205406662`; 4B `7324949` run `53205540619`; planner test `4a7a720` run `53205659577`. All succeeded on PR #15. The planner test was a separate one-file commit to preserve the two-file limit.
+- This Batch 4D changes only `CHANGELOG.md`; its exact-head CI is checked separately. Remote Gradle compile/unit-test CI only — no independent local Java/Gradle execution, runtime, GameTest, measured-TPS, live-game or zero-hit validation is claimed. All Java classes remain ≤250 lines, `CompanionPlayer.java` is 149 lines, and `client/`, `build.gradle` and navigation classes are untouched. PR #15 remains open, draft and unmerged.
+
+## 2026-12-27 — Milestone 2 Phase 2A: companion inventory, survival and equipment
+### Düzeltilenler (Fixed)
+- Added a server-authoritative companion inventory menu bound to the real 36-slot inventory, four armor slots, `OFF_HAND` and the owner's 36 slots, with the approved two-page layout, live read-only Health/Armor strip, duplication-safe transfers, and `/companion inv`/`/companion inventory` ownership-checked commands with tab completion.
+- Enabled vanilla food ticking and natural regeneration, best-item consumption via `ItemStack.finishUsingItem` (native nutrition, saturation, sounds, container returns and status effects), and main-inventory stacking including empty bowls, without changing the no-socket `CompanionPacketListener`.
+- Added universal `ItemAttributeModifiers`/`ArmorItem`/`ShieldItem`/`DataComponents` gear scoring for damage, attack speed, reach, armor and durability, best melee/off-hand equipment, and idle-only six-block drop pickup guarded by combat, sitting, air-surfacing and hostile-mob safety checks.
+- Added focused tests for zero-duplication transfers, best-food selection, bowl stacking, native food contracts, universal attribute scoring, durability/off-hand choices and idle safety flags.
+
+### Doğrulama (Verification)
+- Batch heads: 1A `34462b4` run `53202154425`; 2A `00f7710` run `53201660916`; 3A `9170f06` run `53201931142`; 4A `e9de2a3` run `53202445146`; 4B `86b1719` run `53202762910`; 4C documentation `7b639e3` run `53202900804`. All succeeded on PR #15 except any later head reported separately.
+- This Batch 4D changes only `CHANGELOG.md`; its exact-head CI is checked separately. Remote Gradle compile/unit-test CI only — no independent local Java/Gradle execution, runtime, GameTest, measured-TPS or live-game validation is claimed. All Java classes remain ≤250 lines, `CompanionPlayer.java` ≤150 lines, `client/`, `build.gradle` and navigation classes are untouched. PR #15 remains open, draft and unmerged.
+
 ## 2026-12-27 — Closed doorway routing and exterior enclosure detours
 ### Düzeltilenler (Fixed)
 - Closed and open hand-openable wooden doors (`door.type().canOpenByHand()`), non-iron trapdoors and fence gates are now traversable route nodes. Iron doors/trapdoors, transparent blocks and iron bars remain blocked, along with solid stone, cobblestone, wood and glass crossings. Conservative support, headroom, collision and diagonal checks are retained.
@@ -1760,3 +1841,19 @@ This entry supersedes conflicting earlier terrain movement records below.
 
 ### Sürüm Uyumluluğu (Porting/API)
 - Hedef: MC 1.21.1, Java 21, tek modül Fabric. Mojang mappings ile yazıldı.
+
+## Live-game specification follow-up — 2026-12-27
+
+### Added
+- LivingEntity-compatible terrain/aquatic combat navigation with vertical arrival guards and upward parkour prefix retention.
+- Dedicated `[COMBAT_XRAY]` and `[COMBAT_DECISION]` file diagnostics during targeting and combat decisions.
+- Focused attitude, stance, command parsing, parkour, pickup, eating, death-drop, combat-policy, and logger regression tests.
+
+### Fixed
+- Replaced `ALLY/NEUTRAL/ENEMY` with `PASSIVE/NEUTRAL/AGGRESSIVE`; passive spawn defaults and explicit-only owner attacks.
+- Clean command insertion with zero `§` characters; colors are tooltip-only.
+- Sitting/standing/follow state handling, including visible sitting pose, temporary combat stand, and automatic re-sit.
+- Distance-aware idle pickup, full vanilla eating duration, complete death drops/smoke, and facing/LOS-locked smooth combat aiming.
+
+### Verification
+- Exact-head GitHub Actions build/unit-test CI is required for the final pushed head; in-game zero-hit combat and runtime traversal remain unverified until separately tested.

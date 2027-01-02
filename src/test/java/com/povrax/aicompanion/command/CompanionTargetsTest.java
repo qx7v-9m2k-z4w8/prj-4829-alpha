@@ -5,9 +5,17 @@ import com.mojang.brigadier.ParseResults;
 import net.minecraft.commands.CommandSourceStack;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
 public class CompanionTargetsTest {
+
+    @Test
+    public void suggestionsUseCleanNamesWithoutFormattingCodes() {
+        assertEquals("sphagetti", CompanionTargets.cleanName("§a§lsphagetti"));
+        assertEquals("Alex", CompanionTargets.cleanName("§eAlex"));
+        assertEquals("", CompanionTargets.cleanName(null));
+    }
 
     @Test
     public void followDistanceAcceptsUnquotedSelectorAndValue() {

@@ -1,5 +1,69 @@
 # TASKS.md — AI Companion Mod
 
+## Batch 4A–5 — threat-only shield and mob tactics — 2026-12-27
+- [x] **Batch 4A — shield policy tests:** updated only `CombatShieldPolicyTest.java` for zero-tick threat-only shielding, immediate lowering and magic suppression. Final code/test head `d1cca99301b182d2928e5c2a4ae37b3edbd23597` passed PR #15 run `53264863280`.
+- [x] **Batch 4B — mob tactics:** updated only `CombatTacticsController.java` and `CombatMobTacticsPolicy.java`; final head `12941c7a4ac65e82f25f1922a5fa25fef71c0943` passed PR #15 run `53265350204`. The legacy kite policy remains compatible and Ravager has its own `2.6`-block threshold.
+- [x] **Batch 5A — architecture and tasks:** this commit changes only `ARCHITECTURE.md` and `TASKS.md`. Its exact-head CI is checked before the separate single-file `CHANGELOG.md` commit; no result is claimed here before that check.
+- [ ] **Batch 5B — changelog and final verification:** update only `CHANGELOG.md`, push and report the final exact-head CI result. PR #15 must remain open, draft and unmerged. Local Java/Gradle, runtime, GameTest, measured-TPS and zero-hit validation remain unavailable.
+
+## B19–B34 — weighted terrain search, climbables and route safety — 2026-12-27
+- [x] **B19 — JUnit regressions:** added empty/nonpositive budget and immutable empty-route coverage before the implementation batches.
+- [x] **B20 — Weighted A*:** added `WeightedAStarPolicy` with `f=g+1.35h`, applied it to initial and successor queue entries, raised the terrain expansion budget to `6000`, and covered the score/budget boundaries.
+- [x] **B21 — A* telemetry:** async workers record elapsed nanoseconds in `Result`; the consuming thread forwards them to `DebugLogger.astarMs` without losing worker timing to a worker `ThreadLocal`.
+- [x] **B22 — `nodes=0` protection:** null/empty fallback refresh and queued-route consumers now guard missing routes; focused regressions cover both cases.
+- [x] **B23–B28 — climbable and doorway behavior:** shared climbable recognition covers ladders, scaffolding and vine variants in terrain search, vanilla routing, snapshots and clearance; vertical/cardinal climb edges and wooden-versus-iron door/trapdoor state regressions are included.
+- [x] **B29–B33 — focused coverage and records:** weighted-score, async-timing, empty-route, vine-route and doorway tests are committed in two-file batches. This commit updates only `ARCHITECTURE.md` and `TASKS.md`.
+- [x] **B34 — final exact-head CI:** code/test head `7af54f4e90af32efe0169340264ba4e57e4b214f` passed PR #15 run `53250441365`; documentation head `b8c8acb808e017fbac5c07815e14775794251bec` also passed run `53250595308` with build and mod-JAR upload. This audit-only TASKS update is the last documentation change; its exact-head CI result is reported separately. PR #15 remains draft and unmerged. Remote CI is not runtime, TPS, GameTest or zero-hit validation.
+
+## Route continuity, continuous terrain and reactive combat — 2026-12-27
+- [x] **Batch 1–4 — route retention and progression:** double-buffered async route retention, passed-node projection/`0.85` radius advance, removal of intermediate node braking, rear-steering guard, shortest-arc sprint and forward continuation after partial routes.
+- [x] **Batch 5–9 — terrain surfaces and costs:** physical collision-top heights, `0.60` auto-step, `0.60–1.25` early jump, `>1.25` rejection, `0.62` gap predicate, stair/slab `0.75` versus jump `2.4` costs, strict diagonal shoulders and valid stair-flight A* transitions.
+- [x] **Batch 10–14 — shield and combat loop:** five-tick shield warmup, 90-degree alignment, `4.2`-block pre-raise proxy, direct attacker aim, counter-only lowering at `>=0.90`, decoupled ready attacks, `reach - 0.2` reactive spacing, zombie centroid repath and rear-wall side escape.
+- [x] **Batch 13–14 — focused regressions:** follow continuity, terrain retention/routing/surface heights, shield warmup, close-range attack gates, combat loop and rear-wall escape tests added in two-file batches.
+- [x] **Batch 15 — architecture and tasks:** updated only `ARCHITECTURE.md` and this file. Code/test head `29b7487` passed PR #15 run `53237414451`; the final changelog head receives a separate exact-head CI check.
+- [x] **Batch 16 — changelog and final audit:** updated only `CHANGELOG.md`; the `e084c59` documentation head passed PR #15 run `53237555549`. Remote CI is compile/unit-test evidence only; no local Java/Gradle, runtime, GameTest, measured-TPS or zero-hit claim. All Java classes remain ≤250 lines, `CompanionPlayer.java` remains 147 lines, `client/`/`build.gradle` are unchanged, and PR #15 remains open, draft and unmerged.
+
+## 4-Layer Half-Slab & Motion Fluidity Engineering — 2026-12-27
+- [x] **Batch 1A — continuous terrain surfaces:** `TerrainContext.java` + `FollowPathEvaluator.java`; collision-shape maximum Y supplies fractional surface heights and partial-support standing nodes.
+- [x] **Batch 1B — fallback surfaces and focused coverage:** `VanillaPathfinder.java` + `HalfSlabSurfaceTest.java`; airborne goals resolve through the continuous collision surface.
+- [x] **Batch 2A — continuous step/gap policy:** `TerrainMoveControl.java` + `FollowTraversal.java`; auto-step is inclusive through `0.60`, ordinary jump rise is strictly greater, and valid gaps retain their policy.
+- [x] **Batch 2B — follow jump gate and tests:** `FollowModule.java` + `EarlyJumpTest.java`; all follow jump producers use the continuous-rise gate. Existing traversal/module expectations were reconciled in a separate two-file test commit.
+- [x] **Batch 3A — distance pursuit and progress planes:** `FollowSteering.java` + `FollowRouteState.java`; 3.0-block lookahead, `dot(toCurrent, toNext) <= 0`, and sharp turns above `45°`.
+- [x] **Batch 3B — cosine throttle and pursuit tests:** `FollowModule.java` + `FollowPursuitTest.java`; sharp-turn forward throttle uses nonnegative `cos(yawError)`.
+- [x] **Batch 3C — architecture and task records:** `ARCHITECTURE.md` + this file.
+- [x] **Batch 3D — changelog:** the following single-file `CHANGELOG.md` update completes the documentation sequence.
+- [x] **Final static audit and code-head CI:** all Java classes are ≤250 lines, `CompanionPlayer.java` is 147 lines and untouched in this revision, and `client/`/build files were not edited. Code head `c4f1741` passed PR #15 run `53227172040` / job `164831430719`; the final changelog-only head receives a separate exact-head CI check after this batch. Remote CI is compile/unit-test evidence only; no live-game, GameTest, measured-TPS, zero-hit or merge claim is made. PR #15 remains open, draft and unmerged.
+
+## Follow-up: glass parkour, combat, diagnostics and equipment — 2026-12-27
+- [x] **Batch 1–5 — parkour:** full-top glass/stained/tinted support, fallback preservation, rising/one-block-gap early jumps, 0.6–1.1 step-up policy and safe follow momentum. Focused glass, fallback and early-jump JUnit coverage added.
+- [x] **Batch 6–9 — combat:** Pythagorean 3D reach, reach−0.15 spacing, 2.4-block cooldown kite, 3.0–5.5 sprint-jump window, airborne critical branch and airborne-target parkour guard; nearest mob threats and lowest-current-HP player priority; food-use melee gates in both combat layers; 10-tick shield hold/cancel and ClipContext hitbox aiming.
+- [x] **Batch 10–13 — diagnostics and equipment:** unified `[COMBAT_XRAY]` common-stream/HUD/file telemetry with the requested fields; armor/off-hand snapshot synchronization, immediate hit-time sync and empty-stack break propagation.
+- [x] **Batch 14–15 — focused regressions:** combat distance/movement/target policy, shield/food gates, diagnostics stream/file and swimming/upper-body hitbox tests added.
+- [x] **Batch 16 — architecture/tasks:** this section and `ARCHITECTURE.md` updated without changing protected client/build files.
+- [ ] **Batch 17 — changelog:** separate `CHANGELOG.md` update; final exact-head CI will be reported after it is pushed.
+- [ ] **Batch 18 — final audit and CI:** audit imports and Java/CompanionPlayer line counts, push the final head and verify its exact-head PR #15 build without merging. Local Java/Gradle and live-game/zero-hit validation remain unavailable; CI is compile/unit-test evidence only. PR #15 remains open, draft and unmerged.
+
+## Milestone 2 Phase 2B — attitudes and acrobatic combat — 2026-12-27
+- [x] **Batch 1A — attitude model and damage guard:** `CompanionBlackboard.java` + `CompanionDamageController.java`; head `c4bb95b` passed run `53204474927` / job `164758880477`.
+- [x] **Batch 1B — commands and viewer suggestions:** `CompanionTargets.java` + `CompanionAttitudeCommands.java`; head `d49c95b` passed run `53204677205` / job `164759509691`.
+- [x] **Batch 1C — registration and outgoing guard:** `CompanionCommand.java` + `CompanionPlayer.java`; head `446a138` passed run `53204790203` / job `164759866086`.
+- [x] **Batch 2A — universal weapon and shield timing:** `combat/CombatDefenseAndWeapon.java`; head `1d9954e` passed run `53204954234` / job `164760378356`.
+- [x] **Batch 3A — sector planner and combat module:** `combat/CombatMovementPlanner.java` + `combat/CombatModule.java`; head `6ac63ee` passed run `53205138527` / job `164760966526`.
+- [x] **Batch 3B — module registration and follow suspension:** `CompanionPlayer.java` (149 lines); head `f929a37` passed run `53205256990` / job `164761353582`.
+- [x] **Batch 4A — attitude/command tests:** `CompanionAttitudeTest.java` + `CompanionAttitudeCommandTest.java`; head `a0c5388` passed run `53205406662` / job `164761840531`.
+- [x] **Batch 4B — combat tests:** `CombatDefenseAndWeapon.java` + `CombatDefenseAndWeaponTest.java` (`7324949`, run `53205540619`), then `CombatMovementPlannerTest.java` alone (`4a7a720`, run `53205659577`) to preserve the two-file limit.
+- [x] **Batch 4C — documentation:** Updated only `ARCHITECTURE.md` and this file. Batch 4D updates only `CHANGELOG.md`; final exact-head PR #15 CI is checked separately without merging.
+- [ ] **Runtime validation:** Remote Gradle compile/unit-test CI is not runtime, GameTest, measured-TPS, live-game or zero-hit validation. `client/`, `build.gradle` and navigation/pathfinding classes remain untouched; PR #15 remains open, draft and unmerged.
+
+## Milestone 2 Phase 2A — companion inventory, survival and equipment — 2026-12-27
+- [x] **Batch 1A — server inventory menu and commands:** `CompanionInventoryMenu.java` + `CompanionCommand.java` implement the real companion inventory with armor/off-hand/owner slots, the approved two-page layout, ownership/permission checks, tab completion and duplication-safe transfers. Head `34462b4` passed PR #15 run `53202154425` / job `164751550788`.
+- [x] **Batch 2A — survival:** `CompanionSurvivalModule.java` + `CompanionPlayer.java` enable vanilla food ticking/regeneration and native best-item consumption while preserving the no-socket `CompanionPacketListener`. Head `00f7710` passed PR #15 run `53201660916` / job `164749966131`.
+- [x] **Batch 3A — gear and idle pickup:** `CompanionGearManager.java` + `CompanionPlayer.java` implement universal attribute-based scoring, best melee/off-hand equipment and idle-only six-block drop pickup. Head `9170f06` passed PR #15 run `53201931142` / job `164750839751`.
+- [x] **Batch 4A — inventory/survival tests:** `CompanionInventoryMenuTest.java` + `CompanionSurvivalModuleTest.java` cover zero-duplication transfers, best-food selection, bowl stacking and native food contracts. Head `e9de2a3` passed PR #15 run `53202445146` / job `164752481601`.
+- [x] **Batch 4B — gear/command/safety tests:** `CompanionGearManager.java` + `CompanionGearManagerTest.java` expose package-private scoring/idle predicates and cover universal attributes, durability, off-hand choice and every idle safety flag. Head `86b1719` passed PR #15 run `53202762910` / job `164753453492`.
+- [x] **Batch 4C — documentation:** Updated only `ARCHITECTURE.md` and this file. Batch 4D updates only `CHANGELOG.md`; final exact-head PR #15 CI is checked separately without merging.
+- [ ] **Runtime validation:** No independent local Java/Gradle execution, runtime, GameTest, measured-TPS or live-game validation is claimed. All Java classes remain ≤250 lines, `CompanionPlayer.java` ≤150 lines, `client/`/`build.gradle`/navigation classes are untouched, and PR #15 remains open, draft and unmerged.
+
 ## Closed doorway routing and exterior enclosure detours — 2026-12-27
 - [x] **1 — Batch 1A production routing:** `TerrainContext.java` and `TerrainRouteBridge.java` accept closed/open hand-openable wooden doors, non-iron trapdoors and fence gates as route nodes while retaining iron, transparent, solid-wall, support, headroom, collision and diagonal safety checks.
 - [x] **2 — Batch 1B fallback alignment:** `VanillaPathfinder.java` and `VanillaPathfinderTest.java` preserve eligible doorway states in the fallback region, map iron/transparent states to solid stone, and cover safe exterior detour validation.
@@ -1091,3 +1155,17 @@ Resmî 1.21.1 server JAR ve mappings indirildi; SHA-1 değerleri resmî metadata
   standart hurt/knockback yolu ve word-based hedef çözümü eklendi. Gerekli komut `gradlew.bat build`;
   sandbox yerel çalıştıramıyor (exit 127), PR #5 Actions run `52176236328` başarılı. In-game/GameTest bekleniyor.
 - Önceki not: Milestone 1 planlandı; modid/paket/MVP/Mojang mappings kararları onaylandı. Build/runtime hâlâ bekleniyor.
+
+## Live-game specification follow-up — 2026-12-27
+- [x] Clean `§`-free companion suggestions with colored tooltip-only components.
+- [x] `PASSIVE/NEUTRAL/AGGRESSIVE` attitudes, passive spawn defaults, owner attack protection, and name/selector command support.
+- [x] `sit`/`stand`/`follow` stationary states, visible sitting pose, temporary combat stand, and automatic re-sit.
+- [x] Vertical parkour arrival guard and upward step/gap prefix preservation.
+- [x] Idle pickup distance thresholds and smooth drop looking.
+- [x] Full vanilla MAIN_HAND eating duration and finish ordering.
+- [x] Complete death inventory/armor/off-hand drops and vanilla death smoke event.
+- [x] Full-cooldown reach engagement, low-HP-only retreat, smooth aiming, facing/LOS attack lock, dedicated combat file logger.
+- [x] `LivingEntity` ground/aquatic adapters and `combatTarget` terrain/aquatic chase handoff.
+- [x] Focused JUnit regression batches and architecture/task/changelog updates.
+- [ ] In-game verification of parkour timing, sitting visibility, zero-hit combat, eating animation, death drops, and 3D chase.
+- [ ] PR #15 final exact-head CI result must be green; PR remains draft and unmerged.

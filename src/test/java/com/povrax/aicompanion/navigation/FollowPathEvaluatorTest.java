@@ -109,12 +109,12 @@ public class FollowPathEvaluatorTest {
     }
 
     @Test
-    public void openIronAndObstructedTrapdoorsRemainBlocked() {
+    public void openIronDoorsAreWalkableAndObstructedTrapdoorsRemainBlocked() {
         BlockState ironDoor = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.OPEN, true);
         BlockState ironTrapdoor = Blocks.IRON_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true);
         BlockState woodenTrapdoor = Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true);
-        assertEquals(PathType.BLOCKED, FollowPathEvaluator.closedBlockType(ironDoor, true));
-        assertEquals(PathType.BLOCKED, FollowPathEvaluator.closedBlockType(ironTrapdoor, true));
+        assertEquals(PathType.WALKABLE, FollowPathEvaluator.closedBlockType(ironDoor, true));
+        assertEquals(PathType.WALKABLE, FollowPathEvaluator.closedBlockType(ironTrapdoor, true));
         assertEquals(PathType.BLOCKED, FollowPathEvaluator.closedBlockType(woodenTrapdoor, true, false));
         assertNull(FollowPathEvaluator.closedBlockType(woodenTrapdoor, true, true));
     }

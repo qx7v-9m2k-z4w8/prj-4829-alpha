@@ -61,6 +61,7 @@ public class AsyncTerrainPlannerTest {
         assertEquals(goal, result.goal());
         assertFalse(result.failed());
         assertFalse(result.route().isEmpty());
+        assertTrue(result.astarNanos() >= 0L);
         assertTrue(result.worker().startsWith("terrain-planner-"));
         try {
             result.route().add(start);
@@ -81,6 +82,7 @@ public class AsyncTerrainPlannerTest {
         AsyncTerrainPlanner.Result result = await(owner, request);
         assertTrue(result.route().isEmpty());
         assertFalse(result.failed());
+        assertTrue(result.astarNanos() >= 0L);
         AsyncTerrainPlanner.cancel(owner);
     }
 

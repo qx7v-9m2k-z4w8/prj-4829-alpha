@@ -5,6 +5,7 @@ import com.povrax.aicompanion.core.CompanionPlayer;
 import com.povrax.aicompanion.core.CompanionSwimmingPose;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 
@@ -84,7 +85,7 @@ public final class AquaticPoseAndTravel {
 
     public static Pose nodeGuidedUnderwaterPose() { return Pose.SWIMMING; }
     /** Underwater pose is node-guided; the target's pose and jump state are deliberately ignored. */
-    public static void syncUnderwaterPose(CompanionPlayer self, ServerPlayer target) {
+    public static void syncUnderwaterPose(CompanionPlayer self, LivingEntity target) {
         CompanionBlackboard board = self.getBlackboard();
         if (board.aiShoreExitActive || !AquaticContext.isAquatic(self)) return;
         if (retainTunnel(self, clearAbove(self))) return;
@@ -99,9 +100,14 @@ public final class AquaticPoseAndTravel {
         self.setSwimming(true); self.setPose(Pose.SWIMMING); self.setJumping(false);
     }
 
+    private static LivingEntity navigationTarget(CompanionPlayer self) {
+        CompanionBlackboard board = self.getBlackboard();
+        return board.busyWithCombat && board.combatTarget != null ? board.combatTarget : board.followTarget;
+    }
+
     public static void capIfNotSprinting(CompanionPlayer self) {
-        double distance = self.getBlackboard().followTarget == null ? Double.POSITIVE_INFINITY
-                : self.position().distanceTo(self.getBlackboard().followTarget.position());
+        LivingEntity target = navigationTarget(self);
+        double distance = target == null ? Double.POSITIVE_INFINITY : self.position().distanceTo(target.position());
         capIfNotSprinting(self, distance);
     }
 
@@ -112,20 +118,20 @@ public final class AquaticPoseAndTravel {
             self.setDeltaMovement(AquaticMotionController.magmaLockVelocity(self.getDeltaMovement().y));
             return;
         }
-        if (shouldApplyBobbingCap(AquaticMotionController.shouldSurfaceBob(self, board.followTarget),
+        if (shouldApplyBobbingCap(AquaticMotionController.shouldSurfaceBob(self, navigationTarget(self)),
                 board.aiSwimming, board.aiShoreExitActive, self.isShiftKeyDown(), self.hasPose(Pose.STANDING))) {
             self.setDeltaMovement(capBobbing(self.getDeltaMovement(),
                     AquaticMotionController.horizontalSpeedLimit(distance, board.followDistance)));
             return;
         }
-        if (!AquaticContext.isAquatic(self) && !board.aiShoreExitActive) return;
+        if ((!AquaticContext.isAquatic(self) && !board.aiShoreExitActive) || self.isSprinting() && !self.isInWater()) return;
         if (self.isSprinting()) {
             if (self.isInWater()) self.setDeltaMovement(AquaticMotionController.cap3D(
                     self.getDeltaMovement(), AquaticContext.SPRINT_SWIM_MAX_SPEED));
             return;
         }
         if (!board.aiShoreExitActive && shouldCapUnderwater3D(self.isUnderWater(), distance, board.followDistance)) {
-            ServerPlayer target = board.followTarget;
+            LivingEntity target = navigationTarget(self);
             double targetSpeed = target == null ? 0.0 : target.getDeltaMovement().length();
             Vec3 capped = AquaticMotionController.cap3D(self.getDeltaMovement(), nearUnderwaterSpeed(targetSpeed));
             self.setDeltaMovement(AquaticMotionController.capHorizontal(capped,
@@ -149,10 +155,10 @@ public final class AquaticPoseAndTravel {
     }
 
     public static boolean hold(CompanionPlayer self, boolean underwater) {
-        return hold(self, self.getBlackboard().followTarget, underwater);
+        return hold(self, navigationTarget(self), underwater);
     }
 
-    public static boolean hold(CompanionPlayer self, ServerPlayer target, boolean underwater) {
+    public static boolean hold(CompanionPlayer self, LivingEntity target, boolean underwater) {
         clearInputs(self);
         if (AquaticMotionController.shouldSurfaceBob(self, target)) {
             CompanionBlackboard board = self.getBlackboard();
@@ -182,7 +188,14 @@ public final class AquaticPoseAndTravel {
 
     public static float forwardThrottle(boolean sprinting) { return sprinting ? 1.0F : 0.55F; }
     public static boolean allowSprint(CompanionPlayer self, boolean requested) {
-        return requested && (!AquaticContext.isAquatic(self) || self.hasPose(Pose.SWIMMING));
+        return allowSprint(requested, AquaticContext.isAquatic(self), self.hasPose(Pose.SWIMMING),
+                self.onGround(), self.isInWater(), self.isEyeInFluid(FluidTags.WATER));
+    }
+
+    /** Grounded dry land keeps land sprint even when a nearby shore makes the entity aquatic. */
+    public static boolean allowSprint(boolean requested, boolean aquatic, boolean swimming,
+                                      boolean grounded, boolean inWater, boolean eyeInWater) {
+        return requested && (!aquatic || swimming || grounded && !inWater && !eyeInWater);
     }
     public static boolean allowWaterJump(CompanionPlayer self, boolean requested) {
         return requested && !self.hasPose(Pose.SWIMMING);
